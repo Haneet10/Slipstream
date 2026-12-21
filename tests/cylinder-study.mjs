@@ -8,7 +8,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ?
 const o = {
   name: arg('name', 'cylinder'), re: +arg('re', 100), D: +arg('D', 20),
   nx: +arg('nx', 400), ny: +arg('ny', 160), cx: +arg('cx', 100), steps: +arg('steps', 40000),
-  collision: arg('collision', 'regularized'), walls: arg('walls', 'interpolated'),
+  collision: arg('collision', 'regularized'), walls: arg('walls', 'interpolated'), u: +arg('u', 0.1),
 };
 o.cy = +arg('cy', o.ny / 2 + 0.5);   // canvas y (top-down); half-cell nudge breaks symmetry
 

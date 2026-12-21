@@ -28,6 +28,8 @@ URL options: `?model=cylinder|airfoil|car|plate|sketch`, `?re=1000`, `?nx=560` (
 
 **Collision.** Recursive-regularized BGK (Malaspinas 2015) with a Smagorinsky eddy viscosity. The non-equilibrium part is rebuilt from the stress tensor every step, including the third-order Hermite terms D2Q9 supports, which removes the ghost modes that make plain BGK blow up at high Reynolds number.
 
+![Wing at Re 20,000 with no turbulence model, swirl view. Top: plain BGK dissolves into grid noise. Bottom: recursive-regularized collision keeps a clean vortex street.](docs/images/stage2-stability.png)
+
 **Walls.** Interpolated bounce-back (Bouzidi, Firdaouss & Lallemand 2001) using the exact fraction `q` of each fluid-to-solid link, computed from analytic outlines (circle, polygons) or estimated from coverage for sketches. Forces use momentum exchange with the same interpolated populations.
 
 **Tunnel.** Uniform inflow on the left, zero-gradient outflow on the right, free-slip top and bottom walls.

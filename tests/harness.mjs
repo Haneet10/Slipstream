@@ -45,7 +45,7 @@ export async function open({ nx = 300, ny, model = 'cylinder', re = 100 } = {}) 
 /**
  * Flow past a circular cylinder. Returns mean drag coefficient, lift
  * amplitude and Strouhal number over the second half of the run.
- * opts: { re, D, cx, cy, steps, sample, collision: 'regularized'|'bgk', walls: 'interpolated'|'halfway' }
+ * opts: { re, D, cx, cy, steps, sample, u, collision: 'regularized'|'bgk', walls: 'interpolated'|'halfway' }
  */
 export async function cylinder(page, opts) {
   const o = { sample: 20, collision: 'regularized', walls: 'interpolated', ...opts };
@@ -54,6 +54,7 @@ export async function cylinder(page, opts) {
     s.selectModel('cylinder');
     s.model.cx = o.cx; s.model.cy = o.cy; s.model.L = o.D;
     s.solver.model = o.collision === 'bgk' ? 0 : 1;
+    if (o.u) s.solver.u = o.u;     // inflow speed in lattice units (sets the Mach number)
     s.applyGeometry();
     if (o.walls === 'halfway') { s.geom.q.fill(0); s.solver.setBoundary(s.geom); }
     s.setRe(o.re);
