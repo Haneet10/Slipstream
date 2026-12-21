@@ -58,6 +58,7 @@ export class Solver {
     this.tau = 0.6;
     this.smag = 18 * 0.14 * 0.14;
     this.mode = 0;
+    this.model = 1;            // 1 = regularized collision (Stage 2), 0 = plain BGK
     this.rake = 6;
     this.rakeOn = true;
     this.colors = {};
@@ -79,7 +80,11 @@ export class Solver {
     this.state = [mk(), mk()];
     this.cur = 0;
     this.mask = tex(gl, nx, ny, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+    this.qA = tex(gl, nx, ny, gl.RGBA32F, gl.RGBA, gl.FLOAT);
+    this.qB = tex(gl, nx, ny, gl.RGBA32F, gl.RGBA, gl.FLOAT);
+    this.shape = tex(gl, nx, ny, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
     this.maskData = new Uint8Array(nx * ny);
+    this.qSplit = [new Float32Array(nx * ny * 4), new Float32Array(nx * ny * 4)];
 
     const dw = nx * this.dyeScale, dh = ny * this.dyeScale;
     this.dye = [0, 1].map(() => {
@@ -103,14 +108,28 @@ export class Solver {
     this.pendingDye = 0;
   }
 
-  setMask(data) {
-    const gl = this.gl;
-    this.maskData = data;
-    const bytes = new Uint8Array(data.length);
-    for (let i = 0; i < data.length; i++) bytes[i] = data[i] ? 255 : 0;
-    gl.bindTexture(gl.TEXTURE_2D, this.mask);
+  // Upload the body: solid mask, wall-link fractions q (8 per cell) and the
+  // soft coverage image used only for drawing.
+  setBoundary({ mask, q, cover }) {
+    const gl = this.gl, n = this.nx * this.ny;
+    this.maskData = mask;
+    const bytes = new Uint8Array(n);
+    for (let i = 0; i < n; i++) bytes[i] = mask[i] ? 255 : 0;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.bindTexture(gl.TEXTURE_2D, this.mask);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, this.nx, this.ny, 0, gl.RED, gl.UNSIGNED_BYTE, bytes);
+    const [qa, qb] = this.qSplit;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 4; k++) { qa[i * 4 + k] = q[i * 8 + k]; qb[i * 4 + k] = q[i * 8 + 4 + k]; }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.qA);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.nx, this.ny, 0, gl.RGBA, gl.FLOAT, qa);
+    gl.bindTexture(gl.TEXTURE_2D, this.qB);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.nx, this.ny, 0, gl.RGBA, gl.FLOAT, qb);
+    const cb = new Uint8Array(n);
+    for (let i = 0; i < n; i++) cb[i] = Math.round(Math.min(1, Math.max(0, cover ? cover[i] : mask[i])) * 255);
+    gl.bindTexture(gl.TEXTURE_2D, this.shape);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, this.nx, this.ny, 0, gl.RED, gl.UNSIGNED_BYTE, cb);
   }
 
   // Viscosity from Reynolds number based on a reference length in cells.
@@ -147,12 +166,15 @@ export class Solver {
     gl.uniform1f(P.u.uU, this.u);
     gl.uniform1f(P.u.uTau, this.tau);
     gl.uniform1f(P.u.uSmag, this.smag);
+    gl.uniform1i(P.u.uModel, this.model);
     for (let k = 0; k < n; k++) {
       const src = this.state[this.cur], dst = this.state[1 - this.cur];
       this.bindTex(P, 'uA', 0, src.t[0]);
       this.bindTex(P, 'uB', 1, src.t[1]);
       this.bindTex(P, 'uC', 2, src.t[2]);
       this.bindTex(P, 'uMask', 3, this.mask);
+      this.bindTex(P, 'uQA', 4, this.qA);
+      this.bindTex(P, 'uQB', 5, this.qB);
       gl.uniform1f(P.u.uInit, this.init ? 1 : 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -201,6 +223,8 @@ export class Solver {
     this.bindTex(P, 'uB', 1, s.t[1]);
     this.bindTex(P, 'uC', 2, s.t[2]);
     this.bindTex(P, 'uMask', 3, this.mask);
+    this.bindTex(P, 'uQA', 4, this.qA);
+    this.bindTex(P, 'uQB', 5, this.qB);
     gl.uniform2i(P.u.uN, this.nx, this.ny);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.forceFb);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -236,6 +260,7 @@ export class Solver {
     this.bindTex(P, 'uC', 0, this.state[this.cur].t[2]);
     this.bindTex(P, 'uMask', 1, this.mask);
     this.bindTex(P, 'uDye', 2, this.dye[this.dyeCur].t);
+    this.bindTex(P, 'uShape', 3, this.shape);
     gl.uniform2i(P.u.uN, this.nx, this.ny);
     gl.uniform1f(P.u.uU, this.u);
     gl.uniform1i(P.u.uMode, this.mode);

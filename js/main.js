@@ -8,7 +8,7 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const params = new URLSearchParams(location.search);
 const small = Math.min(innerWidth, innerHeight) < 600;
 const NX = +params.get('nx') || (small ? 360 : 560);
-const NY = Math.round(NX * 0.4);
+const NY = +params.get('ny') || Math.round(NX * 0.4);
 
 const canvas = $('tunnel');
 let solver;
@@ -33,7 +33,7 @@ let re = +params.get('re') || 1000;
 
 function applyGeometry() {
   geom = model.rasterize();
-  solver.setMask(geom.mask);
+  solver.setBoundary(geom);
   solver.setReynolds(re, geom.L);
 }
 
@@ -262,6 +262,6 @@ selectModel(params.get('model') || 'airfoil');
 setRe(re);
 requestAnimationFrame(frame);
 
-// Hooks for the automated physics checks (scripts/validate.mjs).
+// Hooks for the automated physics checks (tests/physics-check.mjs).
 window.slipstream = { solver, model, selectModel, setRe, coefficients, strouhal, hist, applyGeometry,
   get geom() { return geom; }, pause: (v) => { paused = v; } };

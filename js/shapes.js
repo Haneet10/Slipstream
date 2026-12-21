@@ -1,7 +1,11 @@
-// Test-section models. Every model is drawn with Canvas 2D at the flow grid
-// resolution, then thresholded into the solid mask the solver reads.
-// Coordinates: grid cells, origin top-left (canvas convention). The mask
-// export flips rows so row 0 is the bottom of the tunnel, as the GPU expects.
+// Test-section models. Stage 2: built-in shapes are exact outlines (circle or
+// polygons), so the solver gets the true wall position along every lattice
+// link (see geometry.js). Canvas 2D still draws each shape for hit-testing and
+// for the anti-aliased body shown on screen; freehand sketches use that
+// coverage image to estimate their wall position.
+// Model coordinates: grid cells, origin top-left (canvas convention). Exported
+// arrays flip rows so row 0 is the bottom of the tunnel, as the GPU expects.
+import { buildBoundary, buildBoundaryFromCoverage, placeOutline } from './geometry.js';
 
 export const MODELS = {
   airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.42 },
@@ -105,8 +109,25 @@ export class Model {
     c.restore();
   }
 
-  // Rasterise to a bottom-up Uint8 mask plus its bounding box and reference length.
-  rasterize() {
+  // Exact outline of the current shape in bottom-up grid coordinates, or null for sketches.
+  outline() {
+    const a = (this.angle * Math.PI) / 180;
+    const { cx, cy, L, ny } = this;
+    switch (this.kind) {
+      case 'cylinder': return { kind: 'circle', cx, cy: ny - cy, r: L / 2 };
+      case 'airfoil': return { kind: 'polygons', polys: [placeOutline(AIRFOIL, { cx, cy, sx: L, sy: L, ox: 0.25, oy: 0, rot: a, ny })] };
+      case 'car': return { kind: 'polygons', polys: [placeOutline(CAR, { cx, cy, sx: L, sy: L, ox: 0.5, oy: 0.2, rot: -a, ny })] };
+      case 'plate': {
+        const t = Math.max(3, L * 0.04) / L;
+        const rect = [[-0.5, -t / 2], [0.5, -t / 2], [0.5, t / 2], [-0.5, t / 2]];
+        // fillRect draws in screen space (y down); flip y so placeOutline's mirror cancels out.
+        return { kind: 'polygons', polys: [placeOutline(rect.map(([x, y]) => [x, -y]), { cx, cy, sx: L, sy: L, ox: 0, oy: 0, rot: a, ny })] };
+      }
+      default: return null;
+    }
+  }
+
+  draw() {
     const { ctx: c, nx, ny } = this;
     c.clearRect(0, 0, nx, ny);
     c.fillStyle = '#000';
@@ -124,25 +145,23 @@ export class Model {
       }
       case 'sketch': c.drawImage(this.sketch, this.offset[0], this.offset[1]); break;
     }
-    const img = c.getImageData(0, 0, nx, ny).data;
-    const mask = new Uint8Array(nx * ny);
-    let x0 = nx, y0 = ny, x1 = -1, y1 = -1, count = 0;
+  }
+
+  // Solid mask, wall-link fractions, display coverage, bounding box and reference length.
+  rasterize() {
+    const { nx, ny } = this;
+    this.draw();
+    const img = this.ctx.getImageData(0, 0, nx, ny).data;
+    const cover = new Float32Array(nx * ny);
     for (let y = 0; y < ny; y++) {
-      for (let x = 0; x < nx; x++) {
-        if (img[(y * nx + x) * 4 + 3] > 127 && x > 1 && x < nx - 2 && y > 0 && y < ny - 1) {
-          const gy = ny - 1 - y;
-          mask[gy * nx + x] = 1;
-          count++;
-          if (x < x0) x0 = x; if (x > x1) x1 = x;
-          if (gy < y0) y0 = gy; if (gy > y1) y1 = gy;
-        }
-      }
+      for (let x = 0; x < nx; x++) cover[(ny - 1 - y) * nx + x] = img[(y * nx + x) * 4 + 3] / 255;
     }
-    const box = { x0, y0, x1, y1, empty: count === 0 };
+    const shape = this.outline();
+    const b = shape ? buildBoundary(nx, ny, shape) : buildBoundaryFromCoverage(nx, ny, cover);
     const ref = MODELS[this.kind].ref;
     let L = this.L;
-    if (ref === 'height') L = count ? y1 - y0 + 1 : 1;
-    return { mask, box, L: Math.max(L, 1), count };
+    if (ref === 'height') L = b.count ? b.box.y1 - b.box.y0 + 1 : 1;
+    return { ...b, cover, L: Math.max(L, 1) };
   }
 
   hit(x, y) {   // x,y in canvas (top-down) grid coords
