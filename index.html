@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream · a wind tunnel in your browser</title>
+<meta name="description" content="Draw a shape and watch real airflow, smoke, lift and drag, simulated live on your GPU.">
+<link rel="stylesheet" href="css/stage1.css">
+</head>
+<body>
+<header>
+  <h1>Slipstream <span>Stage 1 · engine bench</span></h1>
+  <p>Pick a shape, then watch the air move around it. Drag the shape to move it.</p>
+</header>
+
+<main>
+  <div class="section" id="section">
+    <canvas id="tunnel" aria-label="Wind tunnel test section"></canvas>
+    <div class="probe" id="probe" hidden></div>
+    <p class="error" id="error" hidden></p>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend>Shape</legend>
+      <div class="chips" id="models"></div>
+    </fieldset>
+    <fieldset>
+      <legend>View</legend>
+      <div class="chips" id="views">
+        <button data-mode="0" aria-pressed="true">Smoke</button>
+        <button data-mode="1">Speed</button>
+        <button data-mode="2">Swirl</button>
+        <button data-mode="3">Pressure</button>
+      </div>
+    </fieldset>
+    <label>Angle <output id="angleOut"></output>
+      <input type="range" id="angle" min="-20" max="25" step="1"></label>
+    <label>Wind speed <output id="reOut"></output>
+      <input type="range" id="re" min="0" max="1" step="0.001"></label>
+    <div class="row">
+      <button id="pause">Pause</button>
+      <button id="resetFlow">Restart flow</button>
+      <button id="erase" hidden aria-pressed="false">Eraser</button>
+      <button id="clear" hidden>Clear sketch</button>
+      <button id="csv">Export data</button>
+    </div>
+  </div>
+
+  <dl class="readouts">
+    <div><dt>Lift <small>C<sub>L</sub></small></dt><dd id="cl">0.00</dd></div>
+    <div><dt>Drag <small>C<sub>D</sub></small></dt><dd id="cd">0.00</dd></div>
+    <div><dt>Lift ÷ drag</dt><dd id="ld">–</dd></div>
+    <div><dt>Reynolds number</dt><dd id="reNum">–</dd></div>
+    <div><dt>Vortex rhythm <small>St</small></dt><dd id="st">steady</dd></div>
+    <div><dt>Speed</dt><dd id="perf">–</dd></div>
+  </dl>
+  <canvas id="trace" class="trace" aria-label="Lift and drag history"></canvas>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
