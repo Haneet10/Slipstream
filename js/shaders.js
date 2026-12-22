@@ -243,12 +243,11 @@ uniform sampler2D uC, uMask, uDye, uShape;
 uniform ivec2 uN;
 uniform float uU;
 uniform int uMode;       // 0 smoke, 1 speed, 2 swirl, 3 pressure
-uniform vec3 uBg, uInk, uBody, uWarm, uCool;
+uniform vec3 uBg, uInk, uBody, uRim, uWarm, uCool;
 uniform float uDark;
 in vec2 vUv;
 out vec4 outColor;
 
-vec2 velAt(ivec2 p) { return texelFetch(uC, clamp(p, ivec2(0), uN - 1), 0).zw; }
 
 vec4 bilinC(vec2 xy) {
   vec2 g = xy - 0.5;
@@ -282,11 +281,11 @@ void main() {
     col = mix(uBg, uCool, smoothstep(0.0, 0.55, t));
     col = mix(col, uInk, smoothstep(0.55, 1.0, t));
   } else if (uMode == 2) {
-    ivec2 p = ivec2(xy);
-    float w = (velAt(p + ivec2(1,0)).y - velAt(p - ivec2(1,0)).y)
-            - (velAt(p + ivec2(0,1)).x - velAt(p - ivec2(0,1)).x);
-    w /= max(uU, 1e-4);
-    float s = sign(w) * pow(min(abs(w) * 4.0, 1.0), 0.7);
+    // Vorticity from bilinear samples one cell apart: smooth at any zoom.
+    float w = (bilinC(xy + vec2(1.0, 0.0)).w - bilinC(xy - vec2(1.0, 0.0)).w)
+            - (bilinC(xy + vec2(0.0, 1.0)).z - bilinC(xy - vec2(0.0, 1.0)).z);
+    w *= 0.5 / max(uU, 1e-4);
+    float s = sign(w) * pow(min(abs(w) * 6.0, 1.0), 0.75);
     col = diverge(s);
   } else {
     float pr = (c.y - 1.0) / 3.0;                  // p' = c_s^2 (rho - 1)
@@ -301,5 +300,6 @@ void main() {
   // Anti-aliased body from the shape's coverage image (bilinear), not the blocky mask.
   float m = smoothstep(0.3, 0.7, texture(uShape, vUv).r);
   col = mix(col, uBody, m);
+  col = mix(col, uRim, 2.4 * m * (1.0 - m));       // thin rim where the body meets the air
   outColor = vec4(col, 1.0);
 }`;

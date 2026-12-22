@@ -8,7 +8,7 @@
 import { buildBoundary, buildBoundaryFromCoverage, placeOutline } from './geometry.js';
 
 export const MODELS = {
-  airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.42 },
+  airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.32 },
   cylinder: { label: 'Cylinder', sub: 'Round bar', ref: 'diameter', angle: 0, size: 0.075 },
   car: { label: 'Car', sub: 'Fastback body', ref: 'height', angle: 0, size: 0.34 },
   plate: { label: 'Plate', sub: 'Flat plate', ref: 'chord', angle: 30, size: 0.3 },
@@ -35,10 +35,10 @@ export function naca4(m, p, t, n = 120) {
   return up.concat(lo.reverse());
 }
 
-const AIRFOIL = naca4(0.04, 0.4, 0.12);
+export const AIRFOIL = naca4(0.04, 0.4, 0.12);
 
 // Fastback car side profile, unit length, ground at y=0, y up.
-const CAR = [
+export const CAR = [
   [0.00, 0.10], [0.01, 0.16], [0.04, 0.21], [0.12, 0.25], [0.26, 0.27],
   [0.36, 0.36], [0.46, 0.41], [0.58, 0.41], [0.70, 0.36], [0.86, 0.30],
   [0.98, 0.27], [1.00, 0.20], [0.99, 0.09], [0.90, 0.07], [0.86, 0.035],

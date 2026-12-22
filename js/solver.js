@@ -59,7 +59,7 @@ export class Solver {
     this.smag = 18 * 0.14 * 0.14;
     this.mode = 0;
     this.model = 1;            // 1 = regularized collision (Stage 2), 0 = plain BGK
-    this.rake = 6;
+    this.rake = 8;
     this.rakeOn = true;
     this.colors = {};
     this.resize(nx, ny);
@@ -265,7 +265,7 @@ export class Solver {
     gl.uniform1f(P.u.uU, this.u);
     gl.uniform1i(P.u.uMode, this.mode);
     const c = this.colors;
-    for (const k of ['uBg', 'uInk', 'uBody', 'uWarm', 'uCool']) if (c[k]) gl.uniform3fv(P.u[k], c[k]);
+    for (const k of ['uBg', 'uInk', 'uBody', 'uRim', 'uWarm', 'uCool']) if (c[k]) gl.uniform3fv(P.u[k], c[k]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

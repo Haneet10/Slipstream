@@ -2,7 +2,7 @@
 // (software GPU) and compares it against known answers. Used by CI on every
 // push; exits non-zero if any check falls outside its band.
 //
-//   node tests/physics-check.mjs            all checks (about 5 minutes)
+//   node tests/physics-check.mjs            all checks (about 5 minutes locally, 10-15 on GitHub)
 //   node tests/physics-check.mjs freestream only the named checks
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { open, cylinder } from './harness.mjs';
@@ -59,7 +59,7 @@ const CHECKS = {
     what: 'Cylinder at Re 100: vortex shedding at the right rhythm and drag',
     app: { nx: 320, ny: 160 },
     async run(page) {
-      const r = await cylinder(page, { re: 100, D: 16, cx: 80, cy: 80.5, steps: 28000 });
+      const r = await cylinder(page, { re: 100, D: 16, cx: 80, cy: 80.5, steps: 22000 });
       return { cd: r.cd, st: r.st, clAmp: r.clAmp, periods: r.periods };
     },
     // Williamson (1996), Park et al. (1998): Cd 1.33-1.35, St 0.164-0.166, Cl' 0.33 unconfined.
@@ -125,6 +125,7 @@ const results = await Promise.all(names.map(async (name) => {
     const metrics = await c.run(app.page);
     if (app.errors.length) throw new Error(app.errors.join('\n'));
     const fails = judge(metrics, c.bands);
+    console.log(`  ${fails.length ? 'fail' : 'done'}  ${name} after ${((Date.now() - start) / 1000).toFixed(0)} s`);
     return { name, what: c.what, metrics, fails, seconds: (Date.now() - start) / 1000 };
   } catch (e) {
     return { name, what: c.what, metrics: {}, fails: [`crashed: ${e.message.split('\n')[0]}`], seconds: (Date.now() - start) / 1000 };

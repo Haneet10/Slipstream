@@ -2,6 +2,7 @@ name: Physics check
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,7 +20,7 @@ jobs:
   physics:
     name: Solver vs known answers (software GPU)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

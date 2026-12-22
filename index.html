@@ -1,62 +1,210 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Slipstream · a wind tunnel in your browser</title>
-<meta name="description" content="Draw a shape and watch real airflow, smoke, lift and drag, simulated live on your GPU.">
-<link rel="stylesheet" href="css/stage1.css">
+<meta name="description" content="Put a wing, a car or your own drawing in a wind tunnel and watch real airflow, smoke, lift and drag, simulated live on your GPU.">
+<meta name="theme-color" content="#0c0d0f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1eee7" media="(prefers-color-scheme: light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c0d0f'/%3E%3Cpath d='M4 11c7 0 9-3 14-3s7 3 10 3M4 16c8 0 9-2 13-2s7 2 11 2M4 21c7 0 9 3 14 3s7-3 10-3' stroke='%23ebe7de' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/plexmono-400.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Theme before first paint: saved choice, else the system's.
+  try {
+    const t = localStorage.getItem('slipstream-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.dataset.theme = t;
+  } catch {}
+</script>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <h1>Slipstream <span>Stage 2 · engine bench</span></h1>
-  <p>Pick a shape, then watch the air move around it. Drag the shape to move it.</p>
+<a class="skip" href="#controls">Skip to controls</a>
+
+<header class="masthead">
+  <a class="wordmark" href="./" aria-label="Slipstream home">
+    <svg class="glyph" viewBox="0 0 40 24" aria-hidden="true"><path d="M1 6c9 0 12-4 19-4s9 4 19 4M1 12c10 0 12-3 18-3s10 3 20 3M1 18c9 0 12 4 19 4s9-4 19-4"/></svg>
+    <span>Slipstream</span>
+  </a>
+  <p class="tagline">A wind tunnel in your browser</p>
+  <nav class="tools" aria-label="Page">
+    <button class="icon-btn" id="helpBtn" aria-label="Show the quick tour" title="Quick tour">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M7.6 7.6a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6M10 14.6v.1"/></svg>
+    </button>
+    <button class="text-btn" id="aboutBtn" aria-haspopup="dialog" aria-controls="about">How it works</button>
+    <button class="icon-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch theme">
+      <svg class="sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2.1M10 16.1v2.1M1.8 10h2.1M16.1 10h2.1M4.2 4.2l1.5 1.5M14.3 14.3l1.5 1.5M4.2 15.8l1.5-1.5M14.3 5.7l1.5-1.5"/></svg>
+      <svg class="moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.4A7 7 0 0 1 7.6 3.5a7 7 0 1 0 8.9 8.9z"/></svg>
+    </button>
+  </nav>
 </header>
 
 <main>
-  <div class="section" id="section">
-    <canvas id="tunnel" aria-label="Wind tunnel test section"></canvas>
-    <div class="probe" id="probe" hidden></div>
-    <p class="error" id="error" hidden></p>
-  </div>
-
-  <div class="controls">
-    <fieldset>
-      <legend>Shape</legend>
-      <div class="chips" id="models"></div>
-    </fieldset>
-    <fieldset>
-      <legend>View</legend>
-      <div class="chips" id="views">
-        <button data-mode="0" aria-pressed="true">Smoke</button>
-        <button data-mode="1">Speed</button>
-        <button data-mode="2">Swirl</button>
-        <button data-mode="3">Pressure</button>
+  <section class="tunnel" aria-labelledby="specimenName">
+    <div class="tunnel-head">
+      <div class="plate">
+        <span class="plate-tag">Test section</span>
+        <h1 id="specimenName">Wing</h1>
+        <span class="plate-sub" id="specimenSub">NACA 4412 airfoil · 6°</span>
       </div>
-    </fieldset>
-    <label>Angle <output id="angleOut"></output>
-      <input type="range" id="angle" min="-20" max="25" step="1"></label>
-    <label>Wind speed <output id="reOut"></output>
-      <input type="range" id="re" min="0" max="1" step="0.001"></label>
-    <div class="row">
-      <button id="pause">Pause</button>
-      <button id="resetFlow">Restart flow</button>
-      <button id="erase" hidden aria-pressed="false">Eraser</button>
-      <button id="clear" hidden>Clear sketch</button>
-      <button id="csv">Export data</button>
+      <div class="segmented" id="views" role="group" aria-label="View">
+        <button data-mode="0" aria-pressed="true"><kbd>1</kbd>Smoke</button>
+        <button data-mode="1" aria-pressed="false"><kbd>2</kbd>Speed</button>
+        <button data-mode="2" aria-pressed="false"><kbd>3</kbd>Swirl</button>
+        <button data-mode="3" aria-pressed="false"><kbd>4</kbd>Pressure</button>
+      </div>
     </div>
-  </div>
 
-  <dl class="readouts">
-    <div><dt>Lift <small>C<sub>L</sub></small></dt><dd id="cl">0.00</dd></div>
-    <div><dt>Drag <small>C<sub>D</sub></small></dt><dd id="cd">0.00</dd></div>
-    <div><dt>Lift ÷ drag</dt><dd id="ld">–</dd></div>
-    <div><dt>Reynolds number</dt><dd id="reNum">–</dd></div>
-    <div><dt>Vortex rhythm <small>St</small></dt><dd id="st">steady</dd></div>
-    <div><dt>Speed</dt><dd id="perf">–</dd></div>
-  </dl>
-  <canvas id="trace" class="trace" aria-label="Lift and drag history"></canvas>
+    <div class="frame" id="section">
+      <div class="inlet" aria-hidden="true">
+        <span>Wind</span>
+        <svg viewBox="0 0 12 40"><path d="M6 2v34M2 31l4 6 4-6"/></svg>
+      </div>
+      <canvas id="tunnel" aria-label="Wind tunnel. Drag the shape to move it."></canvas>
+      <div class="probe" id="probe" hidden></div>
+      <div class="legend" id="legend" hidden>
+        <span id="legendLo"></span><i id="legendBar"></i><span id="legendHi"></span>
+      </div>
+      <svg class="scale" id="scale" aria-hidden="true"></svg>
+      <div class="sketch-hint" id="sketchHint" hidden>Draw a shape anywhere in the tunnel</div>
+      <p class="error" id="error" hidden></p>
+    </div>
+
+    <div class="tunnel-foot">
+      <p class="hint" id="hint">Drag the shape to move it. Hover anywhere to probe the air.</p>
+      <div class="transport">
+        <span class="perf" id="perf" title="Cell updates per second on your GPU">–</span>
+        <button class="icon-btn" id="pause" aria-label="Pause" title="Pause (Space)">
+          <svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg>
+          <svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10z"/></svg>
+        </button>
+        <button class="icon-btn" id="resetFlow" aria-label="Restart the flow" title="Restart the flow (R)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 8.5A6 6 0 1 1 4.6 13M4 3.8v4.9h4.9"/></svg>
+        </button>
+        <button class="icon-btn" id="csv" aria-label="Download lift and drag data as CSV" title="Download data (CSV)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M5.8 9l4.2 4.2L14.2 9M4 16.5h12"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="instruments" aria-label="Measurements">
+    <dl class="readouts">
+      <div class="readout lift">
+        <dt>Lift <abbr title="lift coefficient">C<sub>L</sub></abbr></dt>
+        <dd><span class="num" id="cl">0.00</span></dd>
+        <dd class="cap" id="clCap">Upward push on the shape</dd>
+      </div>
+      <div class="readout drag">
+        <dt>Drag <abbr title="drag coefficient">C<sub>D</sub></abbr></dt>
+        <dd><span class="num" id="cd">0.00</span></dd>
+        <dd class="cap">Backward push from the wind</dd>
+      </div>
+      <div class="readout">
+        <dt>Lift-to-drag</dt>
+        <dd><span class="num" id="ld">–</span></dd>
+        <dd class="cap" id="ldCap">How efficiently it flies</dd>
+      </div>
+      <div class="readout">
+        <dt>Reynolds number</dt>
+        <dd><span class="num" id="reNum">–</span></dd>
+        <dd class="cap" id="reCap">–</dd>
+      </div>
+      <div class="readout">
+        <dt>Vortex rhythm <abbr title="Strouhal number">St</abbr></dt>
+        <dd><span class="num" id="st">–</span></dd>
+        <dd class="cap" id="stCap">Steady wake, no shedding</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="console" id="controls" aria-label="Controls">
+    <div class="panel specimens-panel">
+      <h2 class="panel-title">Shape</h2>
+      <div class="specimens" id="models" role="group" aria-label="Shape"></div>
+      <div class="sketch-tools" id="sketchTools" hidden>
+        <div class="segmented small" role="group" aria-label="Sketch tool">
+          <button id="drawTool" aria-pressed="true">Draw</button>
+          <button id="erase" aria-pressed="false">Erase</button>
+        </div>
+        <button class="text-btn" id="clear">Clear drawing</button>
+      </div>
+    </div>
+
+    <div class="panel sliders">
+      <label class="slider" for="angle">
+        <span class="slider-head"><span>Angle</span><output id="angleOut">6°</output></span>
+        <span class="slider-row">
+          <input type="range" id="angle" min="-20" max="25" step="1">
+          <svg class="protractor" viewBox="0 0 44 26" aria-hidden="true"><path class="arc" d="M4 22a18 18 0 0 1 36 0"/><path class="base" d="M2 22h40"/><g id="angleNeedle"><path d="M22 22h18"/></g></svg>
+        </span>
+        <span class="slider-note" id="angleNote">Nose up tilts the wing into the wind</span>
+      </label>
+      <label class="slider" for="re">
+        <span class="slider-head"><span>Wind speed</span><output id="reOut">Re 1,000</output></span>
+        <input type="range" id="re" min="0" max="1" step="0.001">
+        <span class="slider-scale" aria-hidden="true"><span>Syrup</span><span>Breeze</span><span>Gale</span></span>
+      </label>
+    </div>
+
+    <div class="panel trace-panel">
+      <div class="trace-head">
+        <h2 class="panel-title">History</h2>
+        <span class="key"><i class="k-lift"></i>Lift <i class="k-drag"></i>Drag</span>
+      </div>
+      <canvas id="trace" class="trace" aria-label="Lift and drag over time"></canvas>
+      <p class="trace-axis"><span id="traceSpan">Last 0 chord lengths of travel</span></p>
+    </div>
+  </section>
 </main>
+
+<footer class="colophon">
+  <p>Lattice Boltzmann flow solver running on your GPU (WebGL2). Checked against published cylinder experiments on every change.</p>
+  <p><a href="https://github.com/Haneet10/Slipstream">Source on GitHub</a></p>
+</footer>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="sheet" id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" hidden>
+  <div class="sheet-head">
+    <h2 id="aboutTitle">How it works</h2>
+    <button class="icon-btn" id="aboutClose" aria-label="Close">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+    </button>
+  </div>
+  <div class="sheet-body">
+    <p class="lead">The tunnel is a grid of about 125,000 cells. Each cell tracks how much air is heading in nine directions, and your GPU updates every cell hundreds of times a second.</p>
+    <h3>Two moves, repeated</h3>
+    <ol>
+      <li><strong>Stream.</strong> Each cell takes in the air its neighbours were sending its way. Air that hits the shape bounces back off the true surface.</li>
+      <li><strong>Collide.</strong> The air in each cell settles toward a balanced mix. How quickly it settles sets how thick the air is, which is what the wind-speed slider changes.</li>
+    </ol>
+    <h3>Where the numbers come from</h3>
+    <p>Every bounce off the shape gives it a tiny push. Adding them all gives the force, split into lift (up) and drag (back), then scaled by wind pressure and shape size so different shapes compare fairly.</p>
+    <h3>Reading the views</h3>
+    <dl class="views-key">
+      <dt>Smoke</dt><dd>Streaks of dye released at the inlet, like a real smoke rake.</dd>
+      <dt>Speed</dt><dd>Brighter air is moving faster than the wind.</dd>
+      <dt>Swirl</dt><dd>Amber spins one way, blue the other. Vortices show up as spots.</dd>
+      <dt>Pressure</dt><dd>Amber pushes on the shape, blue pulls (suction). Lift comes from the difference.</dd>
+    </dl>
+    <h3>Is it right?</h3>
+    <p>The standard test is a round bar at Reynolds number 100. Published experiments give a vortex rhythm of 0.165; Slipstream gives 0.167. Every code change re-runs four physics checks automatically.</p>
+    <p><a href="https://github.com/Haneet10/Slipstream/blob/main/docs/validation.md">Full validation results</a></p>
+    <h3>Keys</h3>
+    <p class="keys"><kbd>1</kbd>–<kbd>4</kbd> views · <kbd>Space</kbd> pause · <kbd>R</kbd> restart</p>
+  </div>
+</aside>
+
+<div class="coach" id="coach" role="dialog" aria-live="polite" aria-labelledby="coachTitle" hidden>
+  <p class="coach-step" id="coachStep">1 of 3</p>
+  <h2 id="coachTitle"></h2>
+  <p id="coachText"></p>
+  <div class="coach-actions">
+    <button class="text-btn" id="coachSkip">Skip tour</button>
+    <button class="solid-btn" id="coachNext">Next</button>
+  </div>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

@@ -31,7 +31,7 @@ export async function open({ nx = 300, ny, model = 'cylinder', re = 100 } = {}) 
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const q = new URLSearchParams({ nx, model, re, ...(ny ? { ny } : {}) });
+  const q = new URLSearchParams({ nx, model, re, notour: 1, ...(ny ? { ny } : {}) });
   await page.goto(`http://127.0.0.1:${server.address().port}/?${q}`);
   await page.waitForFunction(() => window.slipstream);
   await page.evaluate(() => window.slipstream.pause(true));
