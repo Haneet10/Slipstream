@@ -2,7 +2,7 @@
 
 A wind tunnel in your browser. Pick or draw a shape and watch air flow around it in real time: smoke streaks, vortex streets, live lift and drag. The flow is solved on your GPU with a lattice Boltzmann method in WebGL2, so there is no server and no install.
 
-> Work in progress, built in stages. Stage 2 (stability and accuracy) is current; the art-directed interface is Stage 3.
+> Work in progress, built in stages. Stage 3 (the interface) is current; README screenshots and GitHub Pages come in Stage 4.
 
 ## Run it
 
@@ -22,7 +22,8 @@ URL options: `?model=cylinder|airfoil|car|plate|sketch`, `?re=1000`, `?nx=560` (
 | GPU programs | `js/shaders.js` | Stream + collide, momentum-exchange force, smoke advection, display |
 | Wall geometry | `js/geometry.js` | Exact wall position on every lattice link (pure JS, unit tested) |
 | Models | `js/shapes.js` | NACA 4412 wing, cylinder, car, flat plate, freehand sketch |
-| Bench page | `index.html`, `js/main.js` | Controls, readouts, CSV export |
+| Page | `index.html`, `css/app.css`, `js/main.js` | Tunnel, views, readouts, history, CSV export |
+| UI pieces | `js/ui/` | Themes and GPU palettes, shape icons, first-visit tour |
 
 **Lattice.** D2Q9, one fragment pass per step (pull streaming, walls, collision), nine populations packed in three RGBA32F textures.
 
@@ -47,10 +48,16 @@ Every push runs `npm test` (geometry unit tests) and `npm run test:physics`, whi
 
 Longer studies (`npm run study:blockage`) write their traces to `docs/validation/`. Results: [docs/validation.md](docs/validation.md).
 
+## Design
+
+The look follows *An Album of Fluid Motion*, the classic book of smoke-tunnel photographs: ink smoke on paper in the light theme, white smoke on black in the dark one, with one amber (lift) and one steel (drag) accent. Type is Archivo and IBM Plex Mono, self-hosted under the SIL Open Font License. Motion is deliberately calm: readouts change at most four times a second and the page honours reduced-motion settings.
+
+`node tests/ui-shots.mjs <dir>` renders desktop and phone screenshots in both themes for design review.
+
 ## Roadmap
 
 1. Engine, shapes, bench page ✅
 2. Stability and accuracy: regularized collision, smooth walls, blockage study, CI physics check ✅
-3. Art-directed interface, phone layout, onboarding
+3. Art-directed interface, phone layout, onboarding ✅
 4. README screenshots, GitHub Pages
 5. Load readings from a physical wind tunnel and overlay them on the simulation

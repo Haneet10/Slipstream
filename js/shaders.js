@@ -226,7 +226,16 @@ void main() {
   vec2 mid = xy - 0.5 * uSteps * v1;
   vec2 back = xy - uSteps * vel(mid);
   float d = texture(uDye, back / vec2(uN)).r;
-  d *= 0.9985;
+  d *= 0.9993;
+  // Surface dye: air touching the body picks up a little smoke, so the wake
+  // and its vortices show up the way they do in real smoke-tunnel photographs.
+  ivec2 c = ivec2(xy);
+  float near = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (abs(i) + abs(j) > 1) continue;
+    near = max(near, texelFetch(uMask, clamp(c + ivec2(i, j), ivec2(0), uN - 1), 0).r);
+  }
+  d = max(d, near * 0.75);
   // Smoke rake at the inlet: thin streams at even spacing.
   if (uRakeOn > 0.5 && xy.x < 3.0) {
     float s = abs(fract(xy.y / uRake + 0.5) - 0.5) * uRake;
