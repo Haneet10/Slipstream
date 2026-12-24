@@ -1,12 +1,12 @@
 # Slipstream
 
-A wind tunnel in your browser. Pick or draw a shape and watch air flow around it in real time: smoke streaks, vortex streets, live lift and drag. The flow is solved on your GPU with a lattice Boltzmann method in WebGL2, so there is no server and no install.
+A wind tunnel in your browser. Pick or draw a shape, press **Start the wind**, and watch air flow around it in real time: thousands of tracer particles, smoke streaks, pressure maps, vortex streets, and a live force balance with lift and drag arrows on the model. The flow is solved on your GPU with a lattice Boltzmann method in WebGL2, so there is no server and no install.
 
 **[Open the tunnel → haneet10.github.io/Slipstream](https://haneet10.github.io/Slipstream/)**
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme-hero-light.jpg">
-  <img src="docs/images/readme-hero-dark.jpg" alt="Slipstream with a NACA 4412 wing at 6 degrees and Reynolds number 3,000. Air peels off the upper and lower surfaces and rolls up into a vortex street behind the wing, with live lift and drag readouts below.">
+  <img src="docs/images/readme-hero-dark.jpg" alt="Slipstream with a NACA 4412 wing at 6 degrees and Reynolds number 3,000. Tracer streaks bend over the wing, faster above it, with lift and drag arrows on the wing and a force-balance panel beside the tunnel.">
 </picture>
 
 ## Four ways to see the same air
@@ -15,14 +15,14 @@ A round bar at Reynolds number 200, the textbook vortex street:
 
 | | |
 | --- | --- |
-| ![Smoke view: white dye streaks bend around the bar and curl into alternating vortices behind it.](docs/images/readme-views-smoke.jpg) | ![Speed view: a dark, slow wake behind the bar with bright, fast air squeezed past its sides.](docs/images/readme-views-speed.jpg) |
-| **Smoke**: dye released at the inlet, like a real smoke rake | **Speed**: brighter air is moving faster than the wind |
-| ![Swirl view: amber and blue blobs alternate down the wake, one per shed vortex.](docs/images/readme-views-swirl.jpg) | ![Pressure view: amber high pressure on the bar's front face, blue suction in the wake.](docs/images/readme-views-pressure.jpg) |
-| **Swirl**: amber spins anticlockwise, blue clockwise | **Pressure**: amber pushes on the shape, blue pulls |
+| ![Flow view: thousands of tracer streaks part around the bar and wave through its wake.](docs/images/readme-views-flow.jpg) | ![Smoke view: white dye streaks bend around the bar and curl into alternating vortices behind it.](docs/images/readme-views-smoke.jpg) |
+| **Flow**: tracer particles ride the air; warmer streaks move faster | **Smoke**: dye released at the inlet, like a real smoke rake |
+| ![Pressure view: amber high pressure on the bar's front face, blue suction beside and behind it, with isobar lines.](docs/images/readme-views-pressure.jpg) | ![Swirl view: amber and blue blobs alternate down the wake, one per shed vortex.](docs/images/readme-views-swirl.jpg) |
+| **Pressure**: amber pushes, blue pulls, thin lines of equal pressure | **Swirl**: amber spins anticlockwise, blue clockwise |
 
 <p>
-  <img src="docs/images/readme-phone-light.jpg" width="49%" alt="Phone layout, light theme: wing in the smoke view with lift, drag, lift-to-drag, Reynolds number and vortex rhythm readouts stacked below.">
-  <img src="docs/images/readme-phone-dark.jpg" width="49%" alt="Phone layout, dark theme: a round bar shedding a vortex street in the smoke view, with readouts below.">
+  <img src="docs/images/readme-phone-light.jpg" width="49%" alt="Phone layout, light theme: wing in the smoke view, with the wind control and readouts stacked below.">
+  <img src="docs/images/readme-phone-dark.jpg" width="49%" alt="Phone layout, dark theme: a round bar in the flow view, with the wind control and readouts below.">
 </p>
 
 ## Run it locally
@@ -33,7 +33,7 @@ Any static file server works:
 python3 -m http.server 8000     # then open http://localhost:8000
 ```
 
-URL options: `?model=cylinder|airfoil|car|plate|sketch`, `?re=1000`, `?nx=560` (grid width), `?ny=224` (grid height).
+URL options: `?model=cylinder|airfoil|car|plate|sketch`, `?re=1000`, `?nx=640` (grid width), `?ny=256` (grid height), `?wind=on` (start with the wind already blowing).
 
 ## How it works
 
@@ -71,7 +71,9 @@ Longer studies (`npm run study:blockage`) write their traces to `docs/validation
 
 ## Design
 
-The look follows *An Album of Fluid Motion*, the classic book of smoke-tunnel photographs: ink smoke on paper in the light theme, white smoke on black in the dark one, with one amber (lift) and one steel (drag) accent. Type is Archivo and IBM Plex Mono, self-hosted under the SIL Open Font License. Motion is deliberately calm: readouts change at most four times a second and the page honours reduced-motion settings.
+The page is laid out like a test-section console: the tunnel is framed like hardware (a fan and honeycomb at the inlet that spin up with the wind, an outlet, a ruler in reference lengths), a force-balance rail sits beside it, and the controls live in one dock below. The wind starts off; one large **Start the wind** button spins the fan up over about two and a half seconds, which also keeps the start free of the pressure slam an instant start would cause.
+
+Rendering is built to stay sharp at any screen size: fields are sampled with Catmull-Rom (bicubic) interpolation instead of bilinear, the model is drawn as a vector outline on a separate canvas, smoke is advected on a grid three times finer than the flow, and the Flow view draws tracer particles as anti-aliased line segments at full screen resolution. Colours follow *An Album of Fluid Motion*: ink on paper in the light theme, smoke on black in the dark one, one amber (lift, push) and one steel (drag, suction) accent. Type is Archivo and IBM Plex Mono, self-hosted under the SIL Open Font License. Motion is deliberately calm: no flashing, readouts change at most four times a second, and the page honours reduced-motion settings.
 
 `node tests/ui-shots.mjs <dir>` renders desktop and phone screenshots in both themes for design review, and `node tests/readme-shots.mjs` regenerates the images in this README from the real shaders.
 

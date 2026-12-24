@@ -1,13 +1,15 @@
 // First-visit tour: three short cards pointing at the parts of the page that matter.
 const touch = matchMedia('(hover: none)').matches;
 const STEPS = [
+  { target: '#windBtn', title: 'Switch on the wind',
+    text: 'The fan at the inlet blows air left to right through the test section. The slider sets how fast and how thick the air is.' },
   { target: '#section', title: 'This is the test section',
-    text: touch ? 'Wind blows in from the left. Drag the shape to move it, or touch the air to probe it.'
-      : 'Wind blows in from the left. Drag the shape to move it, or hover anywhere to probe the air.' },
+    text: touch ? 'Drag the shape to move it, or touch the air to probe its speed and pressure.'
+      : 'Drag the shape to move it, or hover the air to probe its speed and pressure.' },
   { target: '#views', title: 'Four ways to see the air',
-    text: 'Smoke shows where the air goes. Speed, swirl and pressure show why it goes there.' },
-  { target: '.readouts', title: 'Live measurements',
-    text: 'Lift and drag settle as the flow develops. Try tilting the wing past 15° and watch it stall.' },
+    text: 'Flow shows tracer particles riding the air. Smoke, pressure and swirl show why it moves the way it does.' },
+  { target: '.rail', title: 'Live force balance',
+    text: 'Lift and drag settle once the wind is steady. Try tilting the wing past 15° and watch it stall.' },
 ];
 const KEY = 'slipstream-toured';
 
