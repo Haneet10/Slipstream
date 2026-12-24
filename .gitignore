@@ -1,0 +1,4 @@
+node_modules
+.DS_Store
+docs/validation/physics-check.json
+.scratch
