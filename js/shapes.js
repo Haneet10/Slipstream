@@ -10,7 +10,7 @@ import { buildBoundary, buildBoundaryFromCoverage, placeOutline } from './geomet
 export const MODELS = {
   airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.32 },
   cylinder: { label: 'Cylinder', sub: 'Round bar', ref: 'diameter', angle: 0, size: 0.075 },
-  car: { label: 'Car', sub: 'Fastback body', ref: 'height', angle: 0, size: 0.34 },
+  car: { label: 'Car', sub: 'GT coupe', ref: 'height', angle: 0, size: 0.36 },
   plate: { label: 'Plate', sub: 'Flat plate', ref: 'chord', angle: 30, size: 0.3 },
   sketch: { label: 'Sketch', sub: 'Draw your own', ref: 'height', angle: 0, size: 0 },
 };
@@ -37,14 +37,33 @@ export function naca4(m, p, t, n = 120) {
 
 export const AIRFOIL = naca4(0.04, 0.4, 0.12);
 
-// Fastback car side profile, unit length, ground at y=0, y up.
+// Grand-tourer coupe side profile, unit length, ground at y=0, y up: long
+// bonnet, low roof (height 0.28 of length), fastback, short ducktail, and
+// wheel arches cut around the two wheels (separate outlines, so air can flow
+// through the arch gaps the way it does on a real car).
+const arch = (cx, cy, r, x0, x1, n = 14) => {
+  const a0 = Math.acos(Math.max(-1, Math.min(1, (x0 - cx) / r))), a1 = Math.acos(Math.max(-1, Math.min(1, (x1 - cx) / r)));
+  const pts = [];
+  for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * i / n; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  return pts;
+};
+export const WHEELS = [[0.19, 0.072, 0.072], [0.775, 0.072, 0.072]];
 export const CAR = [
-  [0.00, 0.10], [0.01, 0.16], [0.04, 0.21], [0.12, 0.25], [0.26, 0.27],
-  [0.36, 0.36], [0.46, 0.41], [0.58, 0.41], [0.70, 0.36], [0.86, 0.30],
-  [0.98, 0.27], [1.00, 0.20], [0.99, 0.09], [0.90, 0.07], [0.86, 0.035],
-  [0.80, 0.035], [0.76, 0.07], [0.27, 0.07], [0.23, 0.035], [0.17, 0.035],
-  [0.13, 0.07], [0.03, 0.07],
+  [0.006, 0.05], [0.0, 0.076], [0.006, 0.106], [0.03, 0.128], [0.09, 0.145],
+  [0.2, 0.163], [0.3, 0.178], [0.36, 0.19], [0.405, 0.214], [0.47, 0.256],
+  [0.525, 0.272], [0.585, 0.272], [0.645, 0.262], [0.72, 0.238], [0.8, 0.212],
+  [0.885, 0.194], [0.935, 0.19], [0.952, 0.197], [0.972, 0.18], [0.993, 0.145],
+  [1.0, 0.104], [0.988, 0.062], [0.955, 0.046], [0.862, 0.042],
+  ...arch(0.775, 0.072, 0.093, 0.862, 0.688),
+  [0.688, 0.03], [0.277, 0.03],
+  ...arch(0.19, 0.072, 0.093, 0.277, 0.103),
+  [0.103, 0.04], [0.035, 0.036],
 ];
+// Side glass, drawn on the body only (not part of the solid outline).
+export const CAR_GLASS = [[0.418, 0.211], [0.475, 0.248], [0.528, 0.263], [0.585, 0.264], [0.64, 0.255], [0.69, 0.238], [0.712, 0.224], [0.694, 0.214], [0.6, 0.207], [0.47, 0.205]];
+const circlePts = (cx, cy, r, n = 36) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos(2 * Math.PI * i / n), cy + r * Math.sin(2 * Math.PI * i / n)]);
+export const CAR_PARTS = [CAR, ...WHEELS.map(([x, y, r]) => circlePts(x, y, r))];
+const CAR_O = { ox: 0.5, oy: 0.14 };
 
 export class Model {
   constructor(nx, ny) {
@@ -116,7 +135,8 @@ export class Model {
     switch (this.kind) {
       case 'cylinder': return { kind: 'circle', cx, cy: ny - cy, r: L / 2 };
       case 'airfoil': return { kind: 'polygons', polys: [placeOutline(AIRFOIL, { cx, cy, sx: L, sy: L, ox: 0.25, oy: 0, rot: a, ny })] };
-      case 'car': return { kind: 'polygons', polys: [placeOutline(CAR, { cx, cy, sx: L, sy: L, ox: 0.5, oy: 0.2, rot: -a, ny })] };
+      case 'car': return { kind: 'polygons', polys: CAR_PARTS.map((p) => placeOutline(p, { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny })),
+        glass: placeOutline(CAR_GLASS, { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny }), car: true };
       case 'plate': {
         const t = Math.max(3, L * 0.04) / L;
         const rect = [[-0.5, -t / 2], [0.5, -t / 2], [0.5, t / 2], [-0.5, t / 2]];
@@ -136,7 +156,7 @@ export class Model {
       case 'airfoil': this.polygon(AIRFOIL, this.L, this.L, 0.25, 0, a); break;
       case 'cylinder':
         c.beginPath(); c.arc(this.cx, this.cy, this.L / 2, 0, Math.PI * 2); c.fill(); break;
-      case 'car': this.polygon(CAR, this.L, this.L, 0.5, 0.2, -a); break;
+      case 'car': for (const p of CAR_PARTS) this.polygon(p, this.L, this.L, CAR_O.ox, CAR_O.oy, -a); break;
       case 'plate': {
         c.save(); c.translate(this.cx, this.cy); c.rotate(a);
         const t = Math.max(3, this.L * 0.04);

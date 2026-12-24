@@ -204,6 +204,9 @@ export class Solver {
     gl.uniform2i(P.u.uN, this.nx, this.ny);
     gl.uniform1f(P.u.uU, this.u);
     gl.uniform1f(P.u.uIn, this.u * this.inflow);
+    // A real tunnel never starts perfectly symmetric; a faint cross-flow during
+    // spin-up lets symmetric shapes pick a side and start shedding vortices.
+    gl.uniform1f(P.u.uGust, this.inflow > 0 && this.inflow < 1 ? 0.03 * this.u * Math.sin(Math.PI * this.inflow) : 0);
     gl.uniform1f(P.u.uTau, this.tau);
     gl.uniform1f(P.u.uSmag, this.smag);
     gl.uniform1i(P.u.uModel, this.model);

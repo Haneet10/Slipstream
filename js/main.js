@@ -436,6 +436,9 @@ function arrow(g, x, y, dx, dy, col, label, dpr, alpha) {
   g.lineTo(x + dx - ux * hl - uy * hw, y + dy - uy * hl + ux * hw);
   g.lineTo(x + dx - ux * hl + uy * hw, y + dy - uy * hl - ux * hw);
   g.closePath(); g.fill();
+  g.globalAlpha = 1;
+  if (overlay.clientWidth < 520) return;      // small screens: the rail carries the numbers
+  g.globalAlpha = alpha;
   // Label chip just past the tip.
   g.font = `500 ${11 * dpr}px "Plex Mono", ui-monospace, monospace`;
   const tw = g.measureText(label).width, pad = 6 * dpr, bh = 18 * dpr;
@@ -450,6 +453,51 @@ function arrow(g, x, y, dx, dy, col, label, dpr, alpha) {
   g.globalAlpha = 1;
 }
 
+// The coupe: metallic blue paint, dark glass, tyres with machined rims.
+function drawCar(g, shape, path, sx, sy, dpr, dark) {
+  const [body, ...wheels] = shape.polys;
+  const b = geom.box, top = (NY - b.y1 - 1) * sy, bot = (NY - b.y0) * sy;
+  path(body);
+  const paint = g.createLinearGradient(0, top, 0, bot);
+  paint.addColorStop(0, '#5d8fe0');
+  paint.addColorStop(0.28, '#2f63c4');
+  paint.addColorStop(0.55, '#173f8f');
+  paint.addColorStop(1, '#0b1f4d');
+  g.fillStyle = paint; g.fill();
+  g.lineWidth = 1 * dpr; g.lineJoin = 'round';
+  g.strokeStyle = dark ? 'rgba(190,215,255,0.45)' : 'rgba(10,25,60,0.6)';
+  g.stroke();
+  // Shoulder line: a soft highlight along the flank.
+  g.save(); path(body); g.clip();
+  const h = g.createLinearGradient(0, top, 0, bot);
+  h.addColorStop(0.5, 'rgba(255,255,255,0)'); h.addColorStop(0.56, 'rgba(255,255,255,0.22)'); h.addColorStop(0.6, 'rgba(255,255,255,0)');
+  g.fillStyle = h; g.fillRect(0, top, overlay.width, bot - top);
+  g.restore();
+  path(shape.glass);
+  const glass = g.createLinearGradient(0, top, 0, bot);
+  glass.addColorStop(0, '#2a3446'); glass.addColorStop(0.4, '#0c1018');
+  g.fillStyle = glass; g.fill();
+  g.strokeStyle = 'rgba(200,215,235,0.35)'; g.stroke();
+  for (const w of wheels) {
+    let cx = 0, cy = 0;
+    for (const [x, y] of w) { cx += x; cy += y; }
+    cx = cx / w.length * sx; cy = (NY - cy / w.length) * sy;
+    const r = Math.hypot(w[0][0] * sx - cx, (NY - w[0][1]) * sy - cy);
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = '#0d0e10'; g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.stroke();
+    const rim = g.createRadialGradient(cx - r * 0.2, cy - r * 0.25, r * 0.05, cx, cy, r * 0.68);
+    rim.addColorStop(0, '#d9dde3'); rim.addColorStop(0.6, '#7d838c'); rim.addColorStop(1, '#3a3e45');
+    g.beginPath(); g.arc(cx, cy, r * 0.66, 0, Math.PI * 2); g.fillStyle = rim; g.fill();
+    g.strokeStyle = '#1a1c20'; g.lineWidth = Math.max(1, r * 0.07);
+    for (let k = 0; k < 5; k++) {
+      const t = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      g.beginPath(); g.moveTo(cx + Math.cos(t) * r * 0.16, cy + Math.sin(t) * r * 0.16); g.lineTo(cx + Math.cos(t) * r * 0.62, cy + Math.sin(t) * r * 0.62); g.stroke();
+    }
+    g.beginPath(); g.arc(cx, cy, r * 0.14, 0, Math.PI * 2); g.fillStyle = '#25282d'; g.fill();
+    g.lineWidth = 1 * dpr;
+  }
+}
+
 function drawOverlay() {
   const dpr = sizeOverlay();
   const g = overlay.getContext('2d');
@@ -457,7 +505,9 @@ function drawOverlay() {
   g.clearRect(0, 0, W, H);
   const shape = model.outline();
   const dark = currentTheme() === 'dark';
-  if (shape) {
+  const path = (poly) => { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy))); g.closePath(); };
+  if (shape && shape.car) drawCar(g, shape, path, sx, sy, dpr, dark);
+  else if (shape) {
     g.beginPath();
     if (shape.kind === 'circle') g.arc(shape.cx * sx, (NY - shape.cy) * sy, shape.r * sx, 0, Math.PI * 2);
     else for (const poly of shape.polys) poly.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy)));

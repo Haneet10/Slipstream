@@ -79,6 +79,7 @@ precision highp float;
 precision highp int;
 uniform float uU;      // design inflow speed (lattice units)
 uniform float uIn;     // current inlet speed: the fan, 0 when the wind is off
+uniform float uGust;   // tiny cross-flow while the fan spins up, like a real tunnel's start
 uniform float uTau;    // base relaxation time
 uniform float uSmag;   // Smagorinsky constant squared * 18
 uniform float uInit;   // 1.0 on the first frame: write freestream equilibrium
@@ -97,7 +98,7 @@ void write(float f[9], float rho, vec2 u) {
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec2 u0 = vec2(uIn, 0.0);
+  vec2 u0 = vec2(uIn, uGust);
   float f[9];
 
   if (uInit > 0.5 || solid(p)) {
