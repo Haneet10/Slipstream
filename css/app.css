@@ -37,7 +37,7 @@
   --line-strong: #383c44;
   --text: #ebe7de;
   --muted: #8f9299;
-  --faint: #5c6068;
+  --faint: #7e828a;
   --amber: #f2a541;
   --steel: #82a9cf;
   --focus: #f2a541;
@@ -52,7 +52,7 @@
   --line-strong: #bcb6a8;
   --text: #16181c;
   --muted: #5f636a;
-  --faint: #959289;
+  --faint: #6f6c65;
   --amber: #b4610a;
   --steel: #2e6594;
   --focus: #b4610a;
@@ -76,6 +76,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 a:hover { color: var(--amber); }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#tunnel:focus-visible { outline-offset: -2px; }
 kbd {
   font: 500 10px/1 var(--mono);
   padding: 2px 4px 1px;

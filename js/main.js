@@ -215,6 +215,15 @@ canvas.addEventListener('pointermove', (e) => {
   applyGeometry();
 });
 const endDrag = () => { if (drag) resetStats(); drag = null; canvas.style.cursor = 'crosshair'; };
+// Keyboard: with the tunnel focused, arrow keys move the shape (Shift for bigger steps).
+canvas.addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!d || geom.box.empty) return;
+  e.preventDefault();
+  const n = e.shiftKey ? 8 : 2;
+  model.move(d[0] * n, d[1] * n);
+  applyGeometry(); resetStats();
+});
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerleave', () => { probeAt = null; $('probe').hidden = true; });
@@ -441,7 +450,9 @@ window.slipstream = { solver, model, selectModel, setRe, coefficients, strouhal,
   stop() { running = false; },
   still() {
     sizeCanvas();
-    const c = coefficients();
+    // Show the time-averaged reading (last 160 samples), as the live page would settle to.
+    const recent = hist.slice(-160);
+    const c = recent.length ? { cl: recent.reduce((a, h) => a + h.cl, 0) / recent.length, cd: recent.reduce((a, h) => a + h.cd, 0) / recent.length } : coefficients();
     if (c) { ema.cl = c.cl; ema.cd = c.cd; }
     solver.render(); writeReadouts(); drawTrace();
   } };

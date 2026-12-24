@@ -2,9 +2,30 @@
 
 A wind tunnel in your browser. Pick or draw a shape and watch air flow around it in real time: smoke streaks, vortex streets, live lift and drag. The flow is solved on your GPU with a lattice Boltzmann method in WebGL2, so there is no server and no install.
 
-> Work in progress, built in stages. Stage 3 (the interface) is current; README screenshots and GitHub Pages come in Stage 4.
+**[Open the tunnel → haneet10.github.io/Slipstream](https://haneet10.github.io/Slipstream/)**
 
-## Run it
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme-hero-light.jpg">
+  <img src="docs/images/readme-hero-dark.jpg" alt="Slipstream with a NACA 4412 wing at 6 degrees and Reynolds number 3,000. Air peels off the upper and lower surfaces and rolls up into a vortex street behind the wing, with live lift and drag readouts below.">
+</picture>
+
+## Four ways to see the same air
+
+A round bar at Reynolds number 200, the textbook vortex street:
+
+| | |
+| --- | --- |
+| ![Smoke view: white dye streaks bend around the bar and curl into alternating vortices behind it.](docs/images/readme-views-smoke.jpg) | ![Speed view: a dark, slow wake behind the bar with bright, fast air squeezed past its sides.](docs/images/readme-views-speed.jpg) |
+| **Smoke**: dye released at the inlet, like a real smoke rake | **Speed**: brighter air is moving faster than the wind |
+| ![Swirl view: amber and blue blobs alternate down the wake, one per shed vortex.](docs/images/readme-views-swirl.jpg) | ![Pressure view: amber high pressure on the bar's front face, blue suction in the wake.](docs/images/readme-views-pressure.jpg) |
+| **Swirl**: amber spins anticlockwise, blue clockwise | **Pressure**: amber pushes on the shape, blue pulls |
+
+<p>
+  <img src="docs/images/readme-phone-light.jpg" width="49%" alt="Phone layout, light theme: wing in the smoke view with lift, drag, lift-to-drag, Reynolds number and vortex rhythm readouts stacked below.">
+  <img src="docs/images/readme-phone-dark.jpg" width="49%" alt="Phone layout, dark theme: a round bar shedding a vortex street in the smoke view, with readouts below.">
+</p>
+
+## Run it locally
 
 Any static file server works:
 
@@ -52,12 +73,30 @@ Longer studies (`npm run study:blockage`) write their traces to `docs/validation
 
 The look follows *An Album of Fluid Motion*, the classic book of smoke-tunnel photographs: ink smoke on paper in the light theme, white smoke on black in the dark one, with one amber (lift) and one steel (drag) accent. Type is Archivo and IBM Plex Mono, self-hosted under the SIL Open Font License. Motion is deliberately calm: readouts change at most four times a second and the page honours reduced-motion settings.
 
-`node tests/ui-shots.mjs <dir>` renders desktop and phone screenshots in both themes for design review.
+`node tests/ui-shots.mjs <dir>` renders desktop and phone screenshots in both themes for design review, and `node tests/readme-shots.mjs` regenerates the images in this README from the real shaders.
+
+Accessibility: every control is a labelled button or slider, the whole page works from the keyboard (arrow keys move the shape once the tunnel has focus), focus is always visible, and text meets WCAG AA contrast in both themes (checked with axe-core).
+
+## Limits
+
+Slipstream is an educational simulation, not a design tool. The flow is two-dimensional, the tunnel walls are close to the model, and Reynolds numbers top out at 20,000 (a real car or wing sees millions), so lift and drag are useful for seeing and comparing flows, not as engineering data. How close it gets on the standard benchmark is in [Validation](#validation).
+
+## Deployment
+
+Every push to `main` publishes the page to GitHub Pages through `.github/workflows/pages.yml`. Only the files the browser needs (`index.html`, `css/`, `js/`, `fonts/` and the link-preview image) are uploaded.
+
+## Privacy
+
+The page makes no network requests beyond its own files: no cookies, analytics or third-party embeds. The only thing stored is the light or dark theme choice, in your browser's local storage.
+
+## Credits and licences
+
+Code: [MIT](LICENSE), © 2026 Haneet Singh. Fonts: [Archivo](https://github.com/Omnibus-Type/Archivo) by Omnibus-Type and [IBM Plex Mono](https://github.com/IBM/plex) by IBM, both under the SIL Open Font License 1.1 (licence texts in `fonts/`). The visual style nods to Milton Van Dyke's *An Album of Fluid Motion* (1982); no images from it are used. All screenshots are rendered by Slipstream itself.
 
 ## Roadmap
 
 1. Engine, shapes, bench page ✅
 2. Stability and accuracy: regularized collision, smooth walls, blockage study, CI physics check ✅
 3. Art-directed interface, phone layout, onboarding ✅
-4. README screenshots, GitHub Pages
+4. README screenshots, GitHub Pages ✅
 5. Load readings from a physical wind tunnel and overlay them on the simulation
