@@ -79,6 +79,16 @@ export const CAR = [
 ];
 const WING = [[1272, 454], [1320, 436], [1425, 421], [1429, 434], [1325, 461], [1278, 466]].map(PX);
 export const CAR_PARTS = [CAR, WING];
+// Body lines drawn on the silhouette (not part of the solid): glasshouse,
+// side scallop up to the intake, door shut line, sill, headlight.
+export const CAR_LINES = [
+  smooth([[598, 490], [668, 462], [745, 442], [830, 434], [900, 437], [962, 449], [990, 461], [955, 473], [860, 481], [705, 488], [598, 490]].map(PX), 6),
+  smooth([[628, 642], [760, 630], [895, 602], [985, 556], [1040, 504]].map(PX), 8),
+  smooth([[983, 474], [991, 560], [984, 642]].map(PX), 6),
+  [[650, 670], [1110, 670]].map(PX),
+  smooth([[268, 576], [320, 562], [372, 556]].map(PX), 6),
+];
+export const CAR_WHEELS = [[1228, 621], [531, 621]].map((c) => [...PX(c), WR]);
 const CAR_O = { ox: 0.5, oy: 0.12 };
 
 export class Model {
@@ -151,7 +161,12 @@ export class Model {
     switch (this.kind) {
       case 'cylinder': return { kind: 'circle', cx, cy: ny - cy, r: L / 2 };
       case 'airfoil': return { kind: 'polygons', polys: [placeOutline(AIRFOIL, { cx, cy, sx: L, sy: L, ox: 0.25, oy: 0, rot: a, ny })] };
-      case 'car': return { kind: 'polygons', polys: CAR_PARTS.map((p) => placeOutline(p, { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny })) };
+      case 'car': {
+        const at = { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny };
+        return { kind: 'polygons', polys: CAR_PARTS.map((p) => placeOutline(p, at)),
+          lines: CAR_LINES.map((l) => placeOutline(l, at)),
+          wheels: CAR_WHEELS.map(([x, y, r]) => [...placeOutline([[x, y]], at)[0], r * L]) };
+      }
       case 'plate': {
         const t = Math.max(3, L * 0.04) / L;
         const rect = [[-0.5, -t / 2], [0.5, -t / 2], [0.5, t / 2], [-0.5, t / 2]];

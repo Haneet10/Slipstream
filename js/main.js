@@ -463,8 +463,7 @@ function drawOverlay() {
   if (shape) {
     g.beginPath();
     if (shape.kind === 'circle') g.arc(shape.cx * sx, (NY - shape.cy) * sy, shape.r * sx, 0, Math.PI * 2);
-    else for (const poly of shape.polys) poly.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy)));
-    g.closePath();
+    else for (const poly of shape.polys) { poly.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy))); g.closePath(); }
     const b = geom.box, top = (NY - b.y1 - 1) * sy, bot = (NY - b.y0) * sy;
     const grad = g.createLinearGradient(0, top, 0, bot);
     grad.addColorStop(0, dark ? '#4a4f58' : '#3a3f47');
@@ -474,6 +473,25 @@ function drawOverlay() {
     g.lineWidth = 1 * dpr; g.lineJoin = 'round';
     g.strokeStyle = dark ? 'rgba(236,230,216,0.34)' : 'rgba(255,255,255,0.22)';
     g.stroke();
+    if (shape.lines) {
+      // Body lines (glasshouse, side scallop, door, wheels), kept inside the outline.
+      g.save(); g.clip();
+      g.strokeStyle = dark ? 'rgba(236,230,216,0.26)' : 'rgba(255,255,255,0.2)';
+      g.lineWidth = 1 * dpr; g.lineCap = 'round';
+      for (const line of shape.lines) {
+        g.beginPath();
+        line.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy)));
+        g.stroke();
+      }
+      for (const [x, y, r] of shape.wheels) {
+        const X = x * sx, Y = (NY - y) * sy, R = r * sx;
+        g.beginPath(); g.arc(X, Y, R * 1.1, Math.PI * 1.05, Math.PI * 1.95); g.stroke();   // arch
+        g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.stroke();                         // tyre
+        g.beginPath(); g.arc(X, Y, R * 0.66, 0, Math.PI * 2); g.stroke();                  // rim
+        g.beginPath(); g.arc(X, Y, R * 0.12, 0, Math.PI * 2); g.stroke();                  // hub
+      }
+      g.restore();
+    }
   }
   // Force arrows, drawn to the same scale as each other, from the body's centre.
   if (shown.alpha > 0.01 && shown.cl != null && !geom.box.empty) {
