@@ -37,13 +37,13 @@ export function naca4(m, p, t, n = 120) {
 
 export const AIRFOIL = naca4(0.04, 0.4, 0.12);
 
-// Mid-engine supercar side profile (closed roof, low nose, rear wing),
-// traced from a reference photo Haneet chose. Points are in that photo's
-// pixels (car facing left, ground at y=711, 1196 px long) and are mapped to
-// unit length, ground at y=0, y up. The body's upper outline is a
-// Catmull-Rom curve through the traced points, the wheels are round bulges
-// below the sill, and the rear wing is a separate outline with air under it.
-// Deliberately a plain silhouette.
+// Long-tail hypercar side profile (glass canopy, teardrop body, stretched
+// tail), traced from a reference photo Haneet chose. Points are in that
+// photo's pixels (car facing right, nose at x=673, ground at y=271, 627 px
+// long) and are mirrored so the nose meets the wind: unit length, ground at
+// y=0, y up. The upper outline is a Catmull-Rom curve through the traced
+// points and the wheels are round bulges below the sill. The solid is the
+// plain silhouette; the shading and body lines are drawn on top of it.
 function smooth(pts, per = 8) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -57,39 +57,54 @@ function smooth(pts, per = 8) {
   return out;
 }
 // Lower half of a wheel, from the sill on one side round to the other.
-function wheel(cx, cy, r, sill, n = 16) {
+function wheel(cx, cy, r, sill, n = 24) {
   const a = Math.asin(Math.max(-1, Math.min(1, (sill - cy) / r)));   // angle where the circle meets the sill
   const from = a, to = -Math.PI - a;                                    // right side, under, to left side
   const pts = [];
   for (let i = 0; i <= n; i++) { const t = from + (to - from) * i / n; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
   return pts;
 }
-const PX = ([x, y]) => [(x - 232) / 1196, (711 - y) / 1196];
-const TOP = smooth([
-  [232, 662], [236, 640], [244, 600], [262, 568], [300, 548], [380, 530], [470, 518],
-  [560, 500], [620, 470], [680, 445], [760, 425], [830, 416], [900, 418], [960, 435],
-  [1010, 455], [1080, 468], [1160, 472], [1240, 478], [1310, 490], [1370, 505],
-  [1400, 525], [1408, 570], [1404, 630], [1385, 665], [1330, 684],
-].map(PX));
-const SILL = (711 - 690) / 1196, WR = 90 / 1196;
+const PX = ([x, y]) => [(673 - x) / 627, (271 - y) / 627];
+const path = (pts, per = 6) => smooth(pts.map(PX), per);
+const TOP = path([
+  [672, 238], [672, 230], [669, 221], [662, 213], [652, 206], [640, 200], [620, 191], [600, 183],
+  [580, 178], [565, 175], [550, 173], [535, 173], [518, 174], [505, 171], [490, 163], [475, 157],
+  [460, 150], [445, 143], [432, 138], [418, 135.5], [400, 135], [380, 135.5], [360, 137], [340, 139],
+  [320, 142], [300, 145], [280, 149], [260, 153], [240, 158], [228, 160.5], [210, 161], [190, 161],
+  [170, 163], [150, 166], [130, 170], [110, 175], [90, 181], [70, 186], [56, 189.5], [47, 192],
+]);
+const TAIL = path([[47, 192], [50, 198], [52, 207], [60, 217], [78, 229], [100, 240], [122, 249], [140, 255]]);
+const SILL = (271 - 258) / 627, WR = 45 / 627;
+const REAR = [189, 226], FRONT = [551, 226];
 export const CAR = [
-  ...TOP,
-  ...wheel(...PX([1228, 621]), WR, SILL), PX([622, 690]),
-  ...wheel(...PX([531, 621]), WR, SILL), PX([400, 690]), PX([300, 685]), PX([242, 670]),
+  ...TOP, ...TAIL.slice(1),
+  ...wheel(...PX(REAR), WR, SILL),
+  ...wheel(...PX(FRONT), WR, SILL),
+  ...[[612, 258], [655, 258], [667, 257], [671, 255], [673, 250], [669, 244]].map(PX),
 ];
-const WING = [[1272, 454], [1320, 436], [1425, 421], [1429, 434], [1325, 461], [1278, 466]].map(PX);
-export const CAR_PARTS = [CAR, WING];
-// Body lines drawn on the silhouette (not part of the solid): glasshouse,
-// side scallop up to the intake, door shut line, sill, headlight.
+export const CAR_PARTS = [CAR];
+export const CAR_HEIGHT = (271 - 135) / 627;
+// Shaded panels drawn on the silhouette (not part of the solid): the glass
+// canopy, the sculpted recess along the flank, the dark diffuser and front
+// intake, the teardrop headlight.
+export const CAR_FILLS = [
+  { tone: 'glass', pts: path([[513, 176], [505, 169], [490, 161], [475, 154], [460, 147], [445, 140], [432, 135], [418, 132],
+    [400, 131], [360, 133], [320, 138], [280, 145], [250, 152], [224, 159], [250, 164], [300, 167], [360, 169], [420, 171], [470, 172], [513, 176]]) },
+  { tone: 'recess', pts: path([[236, 199], [300, 201], [350, 205], [400, 211], [425, 219], [445, 230], [458, 239], [468, 247],
+    [420, 239], [370, 234], [320, 233], [280, 237], [250, 246], [236, 252], [236, 199]]) },
+  { tone: 'recess', pts: path([[50, 197], [128, 199], [140, 214], [140, 255], [100, 240], [60, 217], [50, 197]], 4) },
+  { tone: 'recess', pts: path([[646, 240], [668, 244], [674, 252], [660, 255], [638, 252], [646, 240]], 4) },
+  { tone: 'lamp', pts: path([[628, 203], [637, 199], [648, 203], [659, 212], [666, 224], [669, 237], [666, 246], [658, 240], [647, 227], [636, 214], [628, 203]], 4) },
+];
+// Body lines: shoulder crease over the recess, door shut line, sill, tail blade.
 export const CAR_LINES = [
-  smooth([[598, 490], [668, 462], [745, 442], [830, 434], [900, 437], [962, 449], [990, 461], [955, 473], [860, 481], [705, 488], [598, 490]].map(PX), 6),
-  smooth([[628, 642], [760, 630], [895, 602], [985, 556], [1040, 504]].map(PX), 8),
-  smooth([[983, 474], [991, 560], [984, 642]].map(PX), 6),
-  [[650, 670], [1110, 670]].map(PX),
-  smooth([[268, 576], [320, 562], [372, 556]].map(PX), 6),
+  path([[236, 199], [300, 201], [350, 205], [400, 211], [425, 219], [445, 230], [458, 239], [468, 247]]),
+  path([[327, 170], [334, 195], [343, 222], [352, 247]]),
+  [[238, 251], [503, 251]].map(PX),
+  path([[48, 194], [75, 195], [110, 197], [130, 199]]),
 ];
-export const CAR_WHEELS = [[1228, 621], [531, 621]].map((c) => [...PX(c), WR]);
-const CAR_O = { ox: 0.5, oy: 0.12 };
+export const CAR_WHEELS = [REAR, FRONT].map((c) => [...PX(c), WR]);
+const CAR_O = { ox: 0.5, oy: 0.1 };
 
 export class Model {
   constructor(nx, ny) {
@@ -164,7 +179,9 @@ export class Model {
       case 'car': {
         const at = { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny };
         return { kind: 'polygons', polys: CAR_PARTS.map((p) => placeOutline(p, at)),
+          fills: CAR_FILLS.map((f) => ({ tone: f.tone, pts: placeOutline(f.pts, at) })),
           lines: CAR_LINES.map((l) => placeOutline(l, at)),
+          axis: placeOutline([[0.5, CAR_HEIGHT], [0.5, 0]], at),
           wheels: CAR_WHEELS.map(([x, y, r]) => [...placeOutline([[x, y]], at)[0], r * L]) };
       }
       case 'plate': {

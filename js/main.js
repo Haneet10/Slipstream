@@ -465,32 +465,74 @@ function drawOverlay() {
     if (shape.kind === 'circle') g.arc(shape.cx * sx, (NY - shape.cy) * sy, shape.r * sx, 0, Math.PI * 2);
     else for (const poly of shape.polys) { poly.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy))); g.closePath(); }
     const b = geom.box, top = (NY - b.y1 - 1) * sy, bot = (NY - b.y0) * sy;
-    const grad = g.createLinearGradient(0, top, 0, bot);
-    grad.addColorStop(0, dark ? '#4a4f58' : '#3a3f47');
-    grad.addColorStop(0.45, dark ? '#2b2f35' : '#23272d');
-    grad.addColorStop(1, dark ? '#191b1f' : '#111316');
+    const pt = ([x, y]) => [x * sx, (NY - y) * sy];
+    const trace = (pts) => pts.forEach((p, i) => (i ? g.lineTo(...pt(p)) : g.moveTo(...pt(p))));
+    // Shade along the body's own up axis when it has one, so the shading tilts with it.
+    const [g0, g1] = shape.axis ? shape.axis.map(pt) : [[0, top], [0, bot]];
+    const grad = g.createLinearGradient(g0[0], g0[1], g1[0], g1[1]);
+    if (shape.axis) {
+      // Single-tone sculpting: lit roof, a bright shoulder, shadowed flank and sill.
+      grad.addColorStop(0, dark ? '#6c727c' : '#575d66');
+      grad.addColorStop(0.3, dark ? '#4a4f58' : '#3b4048');
+      grad.addColorStop(0.46, dark ? '#666c76' : '#525861');
+      grad.addColorStop(0.75, dark ? '#3a3e46' : '#2e3238');
+      grad.addColorStop(1, dark ? '#1b1d21' : '#141619');
+    } else {
+      grad.addColorStop(0, dark ? '#4a4f58' : '#3a3f47');
+      grad.addColorStop(0.45, dark ? '#2b2f35' : '#23272d');
+      grad.addColorStop(1, dark ? '#191b1f' : '#111316');
+    }
     g.fillStyle = grad; g.fill();
-    g.lineWidth = 1 * dpr; g.lineJoin = 'round';
-    g.strokeStyle = dark ? 'rgba(236,230,216,0.34)' : 'rgba(255,255,255,0.22)';
+    const edge = dark ? 'rgba(236,230,216,0.34)' : 'rgba(255,255,255,0.24)';
+    const line = dark ? 'rgba(236,230,216,0.22)' : 'rgba(255,255,255,0.18)';
+    g.lineWidth = 1 * dpr; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.strokeStyle = edge;
     g.stroke();
-    if (shape.lines) {
-      // Body lines (glasshouse, side scallop, door, wheels), kept inside the outline.
+    if (shape.fills) {
+      // Panels and body lines, kept inside the outline.
       g.save(); g.clip();
-      g.strokeStyle = dark ? 'rgba(236,230,216,0.26)' : 'rgba(255,255,255,0.2)';
-      g.lineWidth = 1 * dpr; g.lineCap = 'round';
-      for (const line of shape.lines) {
-        g.beginPath();
-        line.forEach(([x, y], i) => (i ? g.lineTo(x * sx, (NY - y) * sy) : g.moveTo(x * sx, (NY - y) * sy)));
-        g.stroke();
+      for (const [X, Y, R] of shape.wheels.map(([x, y, r]) => [...pt([x, y]), r * sx])) {
+        g.fillStyle = 'rgba(0,0,0,0.55)';                                   // arch shadow
+        g.beginPath(); g.arc(X, Y, R * 1.09, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#0b0c0e';                                           // tyre
+        g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.fill();
+        const disc = g.createLinearGradient(X, Y - R, X, Y + R);           // aero wheel cover
+        disc.addColorStop(0, dark ? '#4b5058' : '#3d424a'); disc.addColorStop(1, '#16181c');
+        g.fillStyle = disc;
+        g.beginPath(); g.arc(X, Y, R * 0.72, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = line;
+        g.beginPath(); g.arc(X, Y, R * 0.72, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(X, Y, R * 0.5, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = edge;
+        g.beginPath(); g.arc(X, Y, Math.max(1.5 * dpr, R * 0.07), 0, Math.PI * 2); g.fill();
+        g.strokeStyle = edge;                                              // arch lip
+        g.beginPath(); g.arc(X, Y, R * 1.09, Math.PI * 1.02, Math.PI * 1.98); g.stroke();
       }
-      for (const [x, y, r] of shape.wheels) {
-        const X = x * sx, Y = (NY - y) * sy, R = r * sx;
-        g.beginPath(); g.arc(X, Y, R * 1.1, Math.PI * 1.05, Math.PI * 1.95); g.stroke();   // arch
-        g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.stroke();                         // tyre
-        g.beginPath(); g.arc(X, Y, R * 0.66, 0, Math.PI * 2); g.stroke();                  // rim
-        g.beginPath(); g.arc(X, Y, R * 0.12, 0, Math.PI * 2); g.stroke();                  // hub
+      for (const f of shape.fills) {
+        g.beginPath(); trace(f.pts); g.closePath();
+        if (f.tone === 'glass') {
+          const [p0, p1] = [f.pts[0], f.pts[Math.floor(f.pts.length / 2)]].map(pt);
+          const gl = g.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+          gl.addColorStop(0, '#0d0f12'); gl.addColorStop(0.55, '#1b1f25'); gl.addColorStop(1, '#0a0b0d');
+          g.fillStyle = gl; g.fill();
+          g.strokeStyle = line; g.stroke();
+        } else if (f.tone === 'recess') {
+          g.fillStyle = 'rgba(0,0,0,0.4)'; g.fill();
+        } else {
+          g.fillStyle = '#0c0d10'; g.fill();
+          g.strokeStyle = edge; g.stroke();
+        }
       }
+      g.strokeStyle = line;
+      shape.lines.forEach((l, i) => {
+        g.beginPath(); trace(l);
+        g.strokeStyle = i === 0 ? edge : line;                               // the shoulder crease catches the light
+        g.lineWidth = (i === 0 ? 1.3 : 1) * dpr; g.stroke();
+      });
+      g.lineWidth = 1 * dpr;
       g.restore();
+      g.beginPath(); trace(shape.polys[0]); g.closePath();                  // crisp edge back on top
+      g.strokeStyle = edge; g.stroke();
     }
   }
   // Force arrows, drawn to the same scale as each other, from the body's centre.
