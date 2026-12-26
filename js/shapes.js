@@ -10,7 +10,7 @@ import { buildBoundary, buildBoundaryFromCoverage, placeOutline } from './geomet
 export const MODELS = {
   airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.32 },
   cylinder: { label: 'Cylinder', sub: 'Round bar', ref: 'diameter', angle: 0, size: 0.075 },
-  car: { label: 'Car', sub: 'Supercar profile', ref: 'height', angle: 0, size: 0.36 },
+  car: { label: 'Car', sub: 'Speedster profile', ref: 'height', angle: 0, size: 0.36 },
   plate: { label: 'Plate', sub: 'Flat plate', ref: 'chord', angle: 30, size: 0.3 },
   sketch: { label: 'Sketch', sub: 'Draw your own', ref: 'height', angle: 0, size: 0 },
 };
@@ -37,10 +37,12 @@ export function naca4(m, p, t, n = 120) {
 
 export const AIRFOIL = naca4(0.04, 0.4, 0.12);
 
-// Supercar side profile, unit length, ground at y=0, y up. One smooth
-// outline: a Catmull-Rom curve through a few control points for the body
-// (low nose, raked screen, cab-forward roof, long tapering tail) and round
-// wheel bulges underneath. Deliberately plain: a clean shape for the air.
+// Speedster side profile (open cockpit, low wraparound nose, tall rear
+// deck), traced from a reference photo Haneet chose. Points are in that
+// photo's pixels (car facing left, ground at y=328, 578 px long) and are
+// mapped to unit length, ground at y=0, y up. The upper outline is a
+// Catmull-Rom curve through the traced points; the wheels are round bulges
+// below the sill. Deliberately a plain silhouette.
 function smooth(pts, per = 8) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -61,18 +63,21 @@ function wheel(cx, cy, r, sill, n = 16) {
   for (let i = 0; i <= n; i++) { const t = from + (to - from) * i / n; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
   return pts;
 }
+const PX = ([x, y]) => [(x - 70) / 578, (328 - y) / 578];
 const TOP = smooth([
-  [0.0, 0.066], [0.02, 0.092], [0.09, 0.118], [0.22, 0.146], [0.34, 0.168],
-  [0.45, 0.222], [0.53, 0.245], [0.61, 0.24], [0.74, 0.205], [0.88, 0.176],
-  [0.965, 0.164], [0.995, 0.128], [0.99, 0.072], [0.955, 0.048],
-]);
+  [70, 296], [74, 284], [84, 270], [104, 260], [140, 250], [175, 238], [205, 232],
+  [235, 234], [262, 226], [281, 211], [291, 208], [299, 219], [330, 226], [380, 226],
+  [412, 218], [440, 203], [480, 197], [530, 199], [580, 210], [618, 220], [642, 228],
+  [648, 248], [646, 276], [632, 298], [612, 305],
+].map(PX));
+const SILL = (328 - 305) / 578;
 export const CAR = [
   ...TOP,
-  [0.88, 0.04], ...wheel(0.785, 0.074, 0.074, 0.04), [0.27, 0.04],
-  ...wheel(0.2, 0.074, 0.074, 0.04), [0.07, 0.042], [0.018, 0.05],
+  ...wheel(...PX([560, 282]), 46 / 578, SILL), PX([246, 305]),
+  ...wheel(...PX([200, 282]), 46 / 578, SILL), PX([100, 302]), PX([78, 300]),
 ];
 export const CAR_PARTS = [CAR];
-const CAR_O = { ox: 0.5, oy: 0.13 };
+const CAR_O = { ox: 0.5, oy: 0.12 };
 
 export class Model {
   constructor(nx, ny) {
