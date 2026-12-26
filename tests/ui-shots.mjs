@@ -16,7 +16,7 @@ for (const [name, viewport, scale] of sizes) {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: scale, colorScheme: theme });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => console.log('pageerror', e.message));
-      await page.goto(`${base}?model=${model}&notour=1${model === 'cylinder' ? '&re=200' : ''}`);
+      await page.goto(`${base}?model=${model}&notour=1&wind=on${model === 'cylinder' ? '&re=200' : ''}`);
       await page.waitForFunction(() => window.slipstream);
       await page.evaluate(async ([steps, mode]) => {
         const s = window.slipstream; s.pause(true); s.stop();

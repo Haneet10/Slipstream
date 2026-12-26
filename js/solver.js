@@ -1,5 +1,5 @@
 // GPU lattice Boltzmann solver (WebGL2). Owns all GL state.
-import { VERT, STEP, FORCE, DYE, DISPLAY } from './shaders.js';
+import { VERT, STEP, FORCE, DYE, DISPLAY, FIELD, PARTICLE, LINES_VERT, LINES_FRAG, FADE } from './shaders.js';
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -11,9 +11,9 @@ function compile(gl, type, src) {
   return s;
 }
 
-function program(gl, fs) {
+function program(gl, fs, vs = VERT) {
   const p = gl.createProgram();
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VERT));
+  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
   gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
   gl.bindAttribLocation(p, 0, 'aPos');
   gl.linkProgram(p);
@@ -27,10 +27,10 @@ function program(gl, fs) {
   return { p, u };
 }
 
-function tex(gl, w, h, internal, format, type, filter = gl.NEAREST) {
+function tex(gl, w, h, internal, format, type, filter = gl.NEAREST, data = null) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -47,7 +47,8 @@ export class Solver {
     this.canvas = canvas;
     this.progs = {
       step: program(gl, STEP), force: program(gl, FORCE),
-      dye: program(gl, DYE), display: program(gl, DISPLAY),
+      dye: program(gl, DYE), display: program(gl, DISPLAY), field: program(gl, FIELD),
+      particle: program(gl, PARTICLE), lines: program(gl, LINES_FRAG, LINES_VERT), fade: program(gl, FADE),
     };
     const vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -55,6 +56,7 @@ export class Solver {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.u = 0.1;
+    this.inflow = 1;           // fan throttle, 0..1: the inlet blows at u * inflow
     this.tau = 0.6;
     this.smag = 18 * 0.14 * 0.14;
     this.mode = 0;
@@ -65,10 +67,10 @@ export class Solver {
     this.resize(nx, ny);
   }
 
-  resize(nx, ny) {
+  resize(nx, ny, { dyeScale = 3, particles = [72, 44] } = {}) {
     const gl = this.gl;
     this.nx = nx; this.ny = ny;
-    this.dyeScale = 2;
+    this.dyeScale = dyeScale;
     const mk = () => {
       const t = [0, 1, 2].map(() => tex(gl, nx, ny, gl.RGBA32F, gl.RGBA, gl.FLOAT));
       const fb = gl.createFramebuffer();
@@ -103,6 +105,33 @@ export class Solver {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.forceFb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.forceTex, 0);
     this.forceBuf = new Float32Array(nx * ny * 4);
+
+    // Derived display fields (speed, pressure, swirl) at grid resolution.
+    this.fieldTex = tex(gl, nx, ny, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT);
+    this.fieldFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fieldFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fieldTex, 0);
+
+    // Tracer particles: (x, y, age, life), staggered ages so rebirths spread out.
+    const [pw, ph] = particles;
+    this.pw = pw; this.ph = ph;
+    const seed = new Float32Array(pw * ph * 4);
+    for (let i = 0; i < pw * ph; i++) {
+      const life = 90 + 160 * Math.random();
+      seed.set([Math.random() * nx, Math.random() * ny, Math.random() * life, life], i * 4);
+    }
+    this.parts = [0, 1].map(() => {
+      const t = tex(gl, pw, ph, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, seed);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, fb };
+    });
+    this.partCur = 0;
+    this.trail = null;
+    this.sinceRender = 0;
+    this.trails = true;
+    this.live = 1;
     this.init = true;
     this.time = 0;
     this.pendingDye = 0;
@@ -139,7 +168,17 @@ export class Solver {
     this.re = re;
   }
 
-  reset() { this.init = true; this.clearDye(); }
+  reset() { this.init = true; this.clearDye(); this.clearTrails(); }
+
+  clearTrails() {
+    const gl = this.gl;
+    if (!this.trail) return;
+    for (const d of this.trail) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, d.fb);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+  }
 
   clearDye() {
     const gl = this.gl;
@@ -164,6 +203,10 @@ export class Solver {
     gl.viewport(0, 0, this.nx, this.ny);
     gl.uniform2i(P.u.uN, this.nx, this.ny);
     gl.uniform1f(P.u.uU, this.u);
+    gl.uniform1f(P.u.uIn, this.u * this.inflow);
+    // A real tunnel never starts perfectly symmetric; a faint cross-flow during
+    // spin-up lets symmetric shapes pick a side and start shedding vortices.
+    gl.uniform1f(P.u.uGust, this.inflow > 0 && this.inflow < 1 ? 0.03 * this.u * Math.sin(Math.PI * this.inflow) : 0);
     gl.uniform1f(P.u.uTau, this.tau);
     gl.uniform1f(P.u.uSmag, this.smag);
     gl.uniform1i(P.u.uModel, this.model);
@@ -189,6 +232,7 @@ export class Solver {
       }
     }
     this.time += n;
+    this.sinceRender += n;
   }
 
   advectDye(n) {
@@ -251,21 +295,111 @@ export class Solver {
     return out;
   }
 
+  // Trail buffers follow the canvas size.
+  sizeTrails() {
+    const gl = this.gl, w = this.canvas.width, h = this.canvas.height;
+    if (this.trail && this.trailW === w && this.trailH === h) return;
+    this.trailW = w; this.trailH = h;
+    if (this.trail) for (const d of this.trail) { gl.deleteTexture(d.t); gl.deleteFramebuffer(d.fb); }
+    this.trail = [0, 1].map(() => {
+      const t = tex(gl, w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return { t, fb };
+    });
+    this.trailCur = 0;
+  }
+
+  // Move the tracers by the flow steps taken since the last frame and draw
+  // their new segments into the fading trail buffer.
+  updateTracers(steps) {
+    const gl = this.gl;
+    // After a long gap (a background tab, a batch of steps) a single huge jump
+    // would paint long straight streaks: move a normal frame's worth instead
+    // and start the trails afresh.
+    if (steps > 40) { steps = 12; this.clearTrails(); }
+    let P = this.progs.particle;
+    gl.useProgram(P.p);
+    gl.viewport(0, 0, this.pw, this.ph);
+    const src = this.parts[this.partCur], dst = this.parts[1 - this.partCur];
+    this.bindTex(P, 'uP', 0, src.t);
+    this.bindTex(P, 'uC', 1, this.state[this.cur].t[2]);
+    this.bindTex(P, 'uMask', 2, this.mask);
+    gl.uniform2i(P.u.uN, this.nx, this.ny);
+    gl.uniform1f(P.u.uSteps, steps);
+    gl.uniform1f(P.u.uSeed, (this.time % 997) * 0.618);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.partCur = 1 - this.partCur;
+
+    const w = this.trailW, h = this.trailH;
+    const tsrc = this.trail[this.trailCur], tdst = this.trail[1 - this.trailCur];
+    P = this.progs.fade;
+    gl.useProgram(P.p);
+    gl.viewport(0, 0, w, h);
+    this.bindTex(P, 'uT', 0, tsrc.t);
+    gl.uniform1f(P.u.uFade, this.trailFade ?? 0.955);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tdst.fb);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    P = this.progs.lines;
+    gl.useProgram(P.p);
+    this.bindTex(P, 'uPrev', 0, src.t);
+    this.bindTex(P, 'uCur', 1, dst.t);
+    gl.uniform2i(P.u.uN, this.nx, this.ny);
+    gl.uniform1i(P.u.uW, this.pw);
+    gl.uniform2f(P.u.uRes, w, h);
+    gl.uniform1f(P.u.uHalf, this.lineHalf ?? 0.7);
+    gl.uniform1f(P.u.uSteps, steps);
+    gl.uniform1f(P.u.uU, this.u);
+    const c = this.colors;
+    for (const k of ['uSlow', 'uMid', 'uFast']) if (c[k]) gl.uniform3fv(P.u[k], c[k]);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.pw * this.ph);
+    gl.disable(gl.BLEND);
+    this.trailCur = 1 - this.trailCur;
+  }
+
   render() {
     const gl = this.gl;
-    const P = this.progs.display;
+    // Derived fields.
+    let P = this.progs.field;
+    gl.useProgram(P.p);
+    gl.viewport(0, 0, this.nx, this.ny);
+    this.bindTex(P, 'uC', 0, this.state[this.cur].t[2]);
+    this.bindTex(P, 'uMask', 1, this.mask);
+    gl.uniform2i(P.u.uN, this.nx, this.ny);
+    gl.uniform1f(P.u.uU, this.u);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fieldFb);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    const trails = this.trails && this.mode === 0;
+    if (trails) {
+      this.sizeTrails();
+      if (this.sinceRender > 0) this.updateTracers(this.sinceRender);
+    }
+    this.sinceRender = 0;
+
+    P = this.progs.display;
     gl.useProgram(P.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    this.bindTex(P, 'uC', 0, this.state[this.cur].t[2]);
-    this.bindTex(P, 'uMask', 1, this.mask);
-    this.bindTex(P, 'uDye', 2, this.dye[this.dyeCur].t);
-    this.bindTex(P, 'uShape', 3, this.shape);
+    this.bindTex(P, 'uF', 0, this.fieldTex);
+    this.bindTex(P, 'uDye', 1, this.dye[this.dyeCur].t);
+    this.bindTex(P, 'uShape', 2, this.shape);
+    this.bindTex(P, 'uTrail', 3, trails ? this.trail[this.trailCur].t : this.fieldTex);
     gl.uniform2i(P.u.uN, this.nx, this.ny);
-    gl.uniform1f(P.u.uU, this.u);
+    gl.uniform2i(P.u.uDyeN, this.nx * this.dyeScale, this.ny * this.dyeScale);
+    gl.uniform1f(P.u.uTrails, trails ? 1 : 0);
+    gl.uniform1f(P.u.uLive, this.live);
+    gl.uniform1f(P.u.uGain, this.trailGain ?? 1.4);
     gl.uniform1i(P.u.uMode, this.mode);
     const c = this.colors;
-    for (const k of ['uBg', 'uInk', 'uBody', 'uRim', 'uWarm', 'uCool']) if (c[k]) gl.uniform3fv(P.u[k], c[k]);
+    for (const k of ['uBg', 'uInk', 'uBody', 'uWarm', 'uCool', 'uDeep']) if (c[k]) gl.uniform3fv(P.u[k], c[k]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

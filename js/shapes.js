@@ -10,7 +10,7 @@ import { buildBoundary, buildBoundaryFromCoverage, placeOutline } from './geomet
 export const MODELS = {
   airfoil: { label: 'Wing', sub: 'NACA 4412 airfoil', ref: 'chord', angle: 6, size: 0.32 },
   cylinder: { label: 'Cylinder', sub: 'Round bar', ref: 'diameter', angle: 0, size: 0.075 },
-  car: { label: 'Car', sub: 'Fastback body', ref: 'height', angle: 0, size: 0.34 },
+  car: { label: 'Car', sub: 'Supercar profile', ref: 'height', angle: 0, size: 0.36 },
   plate: { label: 'Plate', sub: 'Flat plate', ref: 'chord', angle: 30, size: 0.3 },
   sketch: { label: 'Sketch', sub: 'Draw your own', ref: 'height', angle: 0, size: 0 },
 };
@@ -37,14 +37,74 @@ export function naca4(m, p, t, n = 120) {
 
 export const AIRFOIL = naca4(0.04, 0.4, 0.12);
 
-// Fastback car side profile, unit length, ground at y=0, y up.
+// Long-tail hypercar side profile (glass canopy, teardrop body, stretched
+// tail), traced from a reference photo Haneet chose. Points are in that
+// photo's pixels (car facing right, nose at x=673, ground at y=271, 627 px
+// long) and are mirrored so the nose meets the wind: unit length, ground at
+// y=0, y up. The upper outline is a Catmull-Rom curve through the traced
+// points and the wheels are round bulges below the sill. The solid is the
+// plain silhouette; the shading and body lines are drawn on top of it.
+function smooth(pts, per = 8) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((d) => 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+// Lower half of a wheel, from the sill on one side round to the other.
+function wheel(cx, cy, r, sill, n = 24) {
+  const a = Math.asin(Math.max(-1, Math.min(1, (sill - cy) / r)));   // angle where the circle meets the sill
+  const from = a, to = -Math.PI - a;                                    // right side, under, to left side
+  const pts = [];
+  for (let i = 0; i <= n; i++) { const t = from + (to - from) * i / n; pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  return pts;
+}
+const PX = ([x, y]) => [(673 - x) / 627, (271 - y) / 627];
+const path = (pts, per = 6) => smooth(pts.map(PX), per);
+const TOP = path([
+  [672, 238], [672, 230], [669, 221], [662, 213], [652, 206], [640, 200], [620, 191], [600, 183],
+  [580, 178], [565, 175], [550, 173], [535, 173], [518, 174], [505, 171], [490, 163], [475, 157],
+  [460, 150], [445, 143], [432, 138], [418, 135.5], [400, 135], [380, 135.5], [360, 137], [340, 139],
+  [320, 142], [300, 145], [280, 149], [260, 153], [240, 158], [228, 160.5], [210, 161], [190, 161],
+  [170, 163], [150, 166], [130, 170], [110, 175], [90, 181], [70, 186], [56, 189.5], [47, 192],
+]);
+const TAIL = path([[47, 192], [50, 198], [52, 207], [60, 217], [78, 229], [100, 240], [122, 249], [140, 255]]);
+const SILL = (271 - 258) / 627, WR = 45 / 627;
+const REAR = [189, 226], FRONT = [551, 226];
 export const CAR = [
-  [0.00, 0.10], [0.01, 0.16], [0.04, 0.21], [0.12, 0.25], [0.26, 0.27],
-  [0.36, 0.36], [0.46, 0.41], [0.58, 0.41], [0.70, 0.36], [0.86, 0.30],
-  [0.98, 0.27], [1.00, 0.20], [0.99, 0.09], [0.90, 0.07], [0.86, 0.035],
-  [0.80, 0.035], [0.76, 0.07], [0.27, 0.07], [0.23, 0.035], [0.17, 0.035],
-  [0.13, 0.07], [0.03, 0.07],
+  ...TOP, ...TAIL.slice(1),
+  ...wheel(...PX(REAR), WR, SILL),
+  ...wheel(...PX(FRONT), WR, SILL),
+  ...[[612, 258], [655, 258], [667, 257], [671, 255], [673, 250], [669, 244]].map(PX),
 ];
+export const CAR_PARTS = [CAR];
+export const CAR_HEIGHT = (271 - 135) / 627;
+// Shaded panels drawn on the silhouette (not part of the solid): the glass
+// canopy, the sculpted recess along the flank, the dark diffuser and front
+// intake, the teardrop headlight.
+export const CAR_FILLS = [
+  { tone: 'glass', pts: path([[513, 176], [505, 169], [490, 161], [475, 154], [460, 147], [445, 140], [432, 135], [418, 132],
+    [400, 131], [360, 133], [320, 138], [280, 145], [250, 152], [224, 159], [250, 164], [300, 167], [360, 169], [420, 171], [470, 172], [513, 176]]) },
+  { tone: 'recess', pts: path([[236, 199], [300, 201], [350, 205], [400, 211], [425, 219], [445, 230], [458, 239], [468, 247],
+    [420, 239], [370, 234], [320, 233], [280, 237], [250, 246], [236, 252], [236, 199]]) },
+  { tone: 'recess', pts: path([[50, 197], [128, 199], [140, 214], [140, 255], [100, 240], [60, 217], [50, 197]], 4) },
+  { tone: 'recess', pts: path([[646, 240], [668, 244], [674, 252], [660, 255], [638, 252], [646, 240]], 4) },
+  { tone: 'lamp', pts: path([[628, 203], [637, 199], [648, 203], [659, 212], [666, 224], [669, 237], [666, 246], [658, 240], [647, 227], [636, 214], [628, 203]], 4) },
+];
+// Body lines: shoulder crease over the recess, door shut line, sill, tail blade.
+export const CAR_LINES = [
+  path([[236, 199], [300, 201], [350, 205], [400, 211], [425, 219], [445, 230], [458, 239], [468, 247]]),
+  path([[327, 170], [334, 195], [343, 222], [352, 247]]),
+  [[238, 251], [503, 251]].map(PX),
+  path([[48, 194], [75, 195], [110, 197], [130, 199]]),
+];
+export const CAR_WHEELS = [REAR, FRONT].map((c) => [...PX(c), WR]);
+const CAR_O = { ox: 0.5, oy: 0.1 };
 
 export class Model {
   constructor(nx, ny) {
@@ -116,7 +176,14 @@ export class Model {
     switch (this.kind) {
       case 'cylinder': return { kind: 'circle', cx, cy: ny - cy, r: L / 2 };
       case 'airfoil': return { kind: 'polygons', polys: [placeOutline(AIRFOIL, { cx, cy, sx: L, sy: L, ox: 0.25, oy: 0, rot: a, ny })] };
-      case 'car': return { kind: 'polygons', polys: [placeOutline(CAR, { cx, cy, sx: L, sy: L, ox: 0.5, oy: 0.2, rot: -a, ny })] };
+      case 'car': {
+        const at = { cx, cy, sx: L, sy: L, ...CAR_O, rot: -a, ny };
+        return { kind: 'polygons', polys: CAR_PARTS.map((p) => placeOutline(p, at)),
+          fills: CAR_FILLS.map((f) => ({ tone: f.tone, pts: placeOutline(f.pts, at) })),
+          lines: CAR_LINES.map((l) => placeOutline(l, at)),
+          axis: placeOutline([[0.5, CAR_HEIGHT], [0.5, 0]], at),
+          wheels: CAR_WHEELS.map(([x, y, r]) => [...placeOutline([[x, y]], at)[0], r * L]) };
+      }
       case 'plate': {
         const t = Math.max(3, L * 0.04) / L;
         const rect = [[-0.5, -t / 2], [0.5, -t / 2], [0.5, t / 2], [-0.5, t / 2]];
@@ -136,7 +203,7 @@ export class Model {
       case 'airfoil': this.polygon(AIRFOIL, this.L, this.L, 0.25, 0, a); break;
       case 'cylinder':
         c.beginPath(); c.arc(this.cx, this.cy, this.L / 2, 0, Math.PI * 2); c.fill(); break;
-      case 'car': this.polygon(CAR, this.L, this.L, 0.5, 0.2, -a); break;
+      case 'car': for (const p of CAR_PARTS) this.polygon(p, this.L, this.L, CAR_O.ox, CAR_O.oy, -a); break;
       case 'plate': {
         c.save(); c.translate(this.cx, this.cy); c.rotate(a);
         const t = Math.max(3, this.L * 0.04);

@@ -15,11 +15,11 @@ const desktop = { width: 1440, height: 900 };
 const phone = { width: 390, height: 844 };
 // name, viewport, scale, theme, query, steps, views ([viewIndex, suffix]), target ('page' | css selector)
 const shots = [
-  ['hero-dark', desktop, 2, 'dark', 'model=airfoil&re=3000&nx=440', 6000, [[2, '']], 'page'],
-  ['hero-light', desktop, 2, 'light', 'model=airfoil&re=3000&nx=440', 6000, [[0, '']], 'page'],
-  ['views', { width: 1200, height: 900 }, 1.5, 'dark', 'model=cylinder&re=200&nx=440', 6000,
-    [[0, '-smoke'], [1, '-speed'], [2, '-swirl'], [3, '-pressure']], '#section'],
-  ['phone-light', phone, 3, 'light', 'model=airfoil&re=1000', 5000, [[0, '']], 'page'],
+  ['hero-dark', desktop, 2, 'dark', 'model=airfoil&re=3000&nx=480', 6000, [[0, '']], 'page'],
+  ['hero-light', desktop, 2, 'light', 'model=airfoil&re=3000&nx=480', 6000, [[1, '']], 'page'],
+  ['views', { width: 1200, height: 900 }, 1.5, 'dark', 'model=cylinder&re=200&nx=480', 7000,
+    [[0, '-flow'], [1, '-smoke'], [2, '-pressure'], [3, '-swirl']], '#section'],
+  ['phone-light', phone, 3, 'light', 'model=airfoil&re=1000', 5000, [[1, '']], 'page'],
   ['phone-dark', phone, 3, 'dark', 'model=cylinder&re=200', 5000, [[0, '']], 'page'],
 ];
 
@@ -29,13 +29,17 @@ for (const [name, viewport, scale, theme, query, steps, views, target] of shots)
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(name, 'pageerror', e.message));
   await page.addInitScript((t) => localStorage.setItem('slipstream-theme', t), theme);
-  await page.goto(`${base}?${query}&notour=1`);
+  await page.goto(`${base}?${query}&notour=1&wind=on`);
   await page.waitForFunction(() => window.slipstream);
   await page.evaluate(async (steps) => {
-    const s = window.slipstream; s.pause(true); s.stop();
+    const s = window.slipstream; s.stop();
     // Develop the flow, then sample lift and drag finely over the last 4000 steps
     // so the readouts show time averages and the vortex rhythm can be measured.
+    // Spin the fan up gently, as the page does, so no pressure wave rattles the tunnel.
+    s.solver.reset();
     for (let k = 0; k < steps; k += 250) {
+      const r = Math.min(1, (k + 250) / 2000);
+      s.solver.inflow = r * r * (3 - 2 * r);
       s.solver.step(250);
       await new Promise((r) => setTimeout(r, 0));
     }
@@ -46,7 +50,9 @@ for (const [name, viewport, scale, theme, query, steps, views, target] of shots)
     }
   }, steps);
   for (const [view, suffix] of views) {
-    await page.evaluate((v) => { document.querySelectorAll('#views button')[v].click(); window.slipstream.still();
+    await page.evaluate((v) => { document.querySelectorAll('#views button')[v].click();
+      if (v === 0) window.slipstream.trails(48, 10);
+      window.slipstream.still();
       const perf = document.getElementById('perf'); if (perf) perf.style.visibility = 'hidden'; }, view);
     await page.waitForTimeout(700);
     const path = `${out}/readme-${name}${suffix}.jpg`;

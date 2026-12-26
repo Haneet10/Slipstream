@@ -77,7 +77,9 @@ float bounce(ivec2 p, int j) {
 export const STEP = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
-uniform float uU;      // inflow speed (lattice units)
+uniform float uU;      // design inflow speed (lattice units)
+uniform float uIn;     // current inlet speed: the fan, 0 when the wind is off
+uniform float uGust;   // tiny cross-flow while the fan spins up, like a real tunnel's start
 uniform float uTau;    // base relaxation time
 uniform float uSmag;   // Smagorinsky constant squared * 18
 uniform float uInit;   // 1.0 on the first frame: write freestream equilibrium
@@ -96,7 +98,7 @@ void write(float f[9], float rho, vec2 u) {
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec2 u0 = vec2(uU, 0.0);
+  vec2 u0 = vec2(uIn, uGust);
   float f[9];
 
   if (uInit > 0.5 || solid(p)) {
@@ -192,7 +194,47 @@ void main() {
   oF = vec4(F, 0.0, 1.0);
 }`;
 
-// Semi-Lagrangian smoke advection on a finer grid than the flow.
+// Velocity lookups shared by the smoke and tracer passes (flow-grid units).
+const VEL = /* glsl */ `
+vec2 vel(vec2 xy) {      // bilinear velocity, xy in flow cells
+  vec2 g = xy - 0.5;
+  ivec2 i0 = ivec2(floor(g));
+  vec2 t = fract(g);
+  ivec2 hi = uN - 1;
+  vec2 a = texelFetch(uC, clamp(i0, ivec2(0), hi), 0).zw;
+  vec2 b = texelFetch(uC, clamp(i0 + ivec2(1,0), ivec2(0), hi), 0).zw;
+  vec2 c = texelFetch(uC, clamp(i0 + ivec2(0,1), ivec2(0), hi), 0).zw;
+  vec2 d = texelFetch(uC, clamp(i0 + ivec2(1,1), ivec2(0), hi), 0).zw;
+  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
+}
+`;
+
+// Catmull-Rom (bicubic) sampling: smooth curves between grid points instead of
+// the visible diamonds and steps that bilinear sampling leaves when a coarse
+// grid is stretched across a large screen.
+const CUBIC = /* glsl */ `
+vec4 cubicW(float t) {
+  float t2 = t*t, t3 = t2*t;
+  return vec4(-0.5*t3 + t2 - 0.5*t, 1.5*t3 - 2.5*t2 + 1.0, -1.5*t3 + 2.0*t2 + 0.5*t, 0.5*t3 - 0.5*t2);
+}
+vec4 cubic(sampler2D s, vec2 xy, ivec2 n) {   // xy in texels
+  vec2 g = xy - 0.5;
+  ivec2 i0 = ivec2(floor(g));
+  vec2 t = fract(g);
+  vec4 wx = cubicW(t.x), wy = cubicW(t.y);
+  ivec2 hi = n - 1;
+  vec4 acc = vec4(0.0);
+  for (int j = 0; j < 4; j++) {
+    vec4 row = vec4(0.0);
+    for (int i = 0; i < 4; i++) row += wx[i] * texelFetch(s, clamp(i0 + ivec2(i - 1, j - 1), ivec2(0), hi), 0);
+    acc += wy[j] * row;
+  }
+  return acc;
+}
+`;
+
+// Semi-Lagrangian smoke advection on a finer grid than the flow. Cubic
+// sampling, clamped to the neighbours' range, keeps streaks thin and sharp.
 export const DYE = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
@@ -204,18 +246,8 @@ uniform float uRake;     // smoke rake spacing in flow cells
 uniform float uTime;
 uniform float uRakeOn;
 out vec4 oD;
-
-vec2 vel(vec2 xy) {      // bilinear velocity in flow-grid units
-  vec2 g = xy - 0.5;
-  ivec2 i0 = ivec2(floor(g));
-  vec2 t = fract(g);
-  ivec2 hi = uN - 1;
-  vec2 a = texelFetch(uC, clamp(i0, ivec2(0), hi), 0).zw;
-  vec2 b = texelFetch(uC, clamp(i0 + ivec2(1,0), ivec2(0), hi), 0).zw;
-  vec2 c = texelFetch(uC, clamp(i0 + ivec2(0,1), ivec2(0), hi), 0).zw;
-  vec2 d = texelFetch(uC, clamp(i0 + ivec2(1,1), ivec2(0), hi), 0).zw;
-  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
-}
+${VEL}
+${CUBIC}
 
 void main() {
   vec2 scale = vec2(uN) / uDyeN;
@@ -224,9 +256,16 @@ void main() {
   // Midpoint backtrace for smoother streaks.
   vec2 v1 = vel(xy);
   vec2 mid = xy - 0.5 * uSteps * v1;
-  vec2 back = xy - uSteps * vel(mid);
-  float d = texture(uDye, back / vec2(uN)).r;
-  d *= 0.9993;
+  vec2 back = (xy - uSteps * vel(mid)) / scale;     // in dye texels
+  ivec2 dn = ivec2(uDyeN);
+  float d = cubic(uDye, back, dn).r;
+  ivec2 b0 = ivec2(floor(back - 0.5));
+  float lo = 1e9, hi = -1e9;
+  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+    float v = texelFetch(uDye, clamp(b0 + ivec2(i, j), ivec2(0), dn - 1), 0).r;
+    lo = min(lo, v); hi = max(hi, v);
+  }
+  d = clamp(d, lo, hi) * 0.9993;
   // Surface dye: air touching the body picks up a little smoke, so the wake
   // and its vortices show up the way they do in real smoke-tunnel photographs.
   ivec2 c = ivec2(xy);
@@ -235,80 +274,198 @@ void main() {
     if (abs(i) + abs(j) > 1) continue;
     near = max(near, texelFetch(uMask, clamp(c + ivec2(i, j), ivec2(0), uN - 1), 0).r);
   }
-  d = max(d, near * 0.75);
+  d = max(d, near * 0.75 * uRakeOn);
   // Smoke rake at the inlet: thin streams at even spacing.
   if (uRakeOn > 0.5 && xy.x < 3.0) {
     float s = abs(fract(xy.y / uRake + 0.5) - 0.5) * uRake;
-    d = max(d, smoothstep(0.9, 0.35, s));
+    d = max(d, smoothstep(0.75, 0.25, s));
   }
   oD = vec4(d, 0.0, 0.0, 1.0);
 }`;
 
-// Display: smoke / speed / swirl / pressure.
+// Tracer particles: positions live in a float texture (x, y in flow cells,
+// age and lifetime in frames). Each frame every particle rides the local
+// velocity (midpoint rule) and is reborn somewhere random when it leaves the
+// tunnel, enters the body or reaches the end of its life.
+export const PARTICLE = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uP, uC, uMask;
+uniform ivec2 uN;
+uniform float uSteps;    // flow steps this frame
+uniform float uSeed;
+out vec4 oP;
+${VEL}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  ivec2 id = ivec2(gl_FragCoord.xy);
+  vec4 P = texelFetch(uP, id, 0);
+  vec2 xy = P.xy;
+  vec2 v = vel(xy);
+  vec2 m = xy + 0.5 * uSteps * v;
+  xy += uSteps * vel(m);
+  float age = P.z + 1.0, life = P.w;
+  bool dead = age > life || xy.x < 0.0 || xy.x >= float(uN.x) || xy.y < 0.0 || xy.y >= float(uN.y)
+    || texelFetch(uMask, ivec2(xy), 0).r > 0.5 || life < 1.0;
+  if (dead) {
+    vec2 r = vec2(hash(vec2(id) + uSeed), hash(vec2(id) * 1.37 + uSeed + 17.0));
+    // A share of the reborn particles start at the inlet so the stream stays fed.
+    float inlet = hash(vec2(id) * 0.71 + uSeed * 3.1);
+    xy = vec2(inlet < 0.1 ? r.x * 0.12 * float(uN.x) : r.x * float(uN.x), r.y * float(uN.y));
+    if (texelFetch(uMask, ivec2(xy), 0).r > 0.5) xy.x = 1.0;
+    age = 0.0;
+    life = 90.0 + 160.0 * hash(vec2(id) * 2.3 + uSeed * 0.37);
+  }
+  oP = vec4(xy, age, life);
+}`;
+
+// Tracer segments, drawn as anti-aliased quads from last frame's position to
+// this frame's, into a trail buffer that fades a little every frame.
+export const LINES_VERT = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uPrev, uCur;
+uniform ivec2 uN;
+uniform int uW;          // particle texture width
+uniform vec2 uRes;       // trail buffer size in pixels
+uniform float uHalf;     // half line width in pixels
+uniform float uSteps;
+uniform float uU;
+out float vSide;
+out float vAlpha;
+out float vSpeed;
+void main() {
+  int i = gl_InstanceID;
+  ivec2 t = ivec2(i % uW, i / uW);
+  vec4 a = texelFetch(uPrev, t, 0), b = texelFetch(uCur, t, 0);
+  if (b.z < a.z || b.z < 0.5) a = b;                 // just reborn: no segment
+  vec2 pa = a.xy / vec2(uN) * uRes, pb = b.xy / vec2(uN) * uRes;
+  vec2 d = pb - pa;
+  float len = length(d);
+  vec2 dir = len > 1e-3 ? d / len : vec2(1.0, 0.0);
+  vec2 nrm = vec2(-dir.y, dir.x);
+  int corner = gl_VertexID;                          // 0..3, triangle strip
+  float end = float(corner / 2);
+  float side = float(corner % 2) * 2.0 - 1.0;
+  vec2 p = mix(pa, pb, end) + nrm * side * (uHalf + 1.0);
+  gl_Position = vec4(p / uRes * 2.0 - 1.0, 0.0, 1.0);
+  vSide = side * (uHalf + 1.0);
+  float age = b.z, life = b.w;
+  float sp = len / max(uSteps * uU, 1e-5) / uRes.x * float(uN.x);
+  vSpeed = sp;
+  vAlpha = smoothstep(0.0, 12.0, age) * smoothstep(life, life - 24.0, age) * smoothstep(0.03, 0.35, sp);
+}`;
+
+export const LINES_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+uniform float uHalf;
+uniform vec3 uSlow, uMid, uFast;
+in float vSide;
+in float vAlpha;
+in float vSpeed;
+out vec4 o;
+void main() {
+  float cov = clamp(uHalf + 0.5 - abs(vSide), 0.0, 1.0);
+  float a = cov * vAlpha * 0.5;
+  float s = clamp(vSpeed / 1.8, 0.0, 1.0);
+  vec3 col = s < 0.55 ? mix(uSlow, uMid, s / 0.55) : mix(uMid, uFast, (s - 0.55) / 0.45);
+  o = vec4(col * a, a);
+}`;
+
+export const FADE = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uT;
+uniform float uFade;
+in vec2 vUv;
+out vec4 o;
+void main() { o = texture(uT, vUv) * uFade; }`;
+
+// Derived fields at grid resolution, once per frame: speed ratio, pressure
+// coefficient and vorticity. The display then needs one smooth lookup.
+export const FIELD = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uC, uMask;
+uniform ivec2 uN;
+uniform float uU;
+out vec4 o;
+vec4 at(ivec2 p) { return texelFetch(uC, clamp(p, ivec2(0), uN - 1), 0); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float U = max(uU, 1e-4);
+  vec4 c = at(p);
+  float w = 0.5 * ((at(p + ivec2(1, 0)).w - at(p - ivec2(1, 0)).w) - (at(p + ivec2(0, 1)).z - at(p - ivec2(0, 1)).z)) / U;
+  // Pressure relative to the oncoming air, sampled just downstream of the
+  // inlet, so the map reads the same while the fan speeds up or slows down.
+  float pinf = (at(ivec2(3, uN.y / 4)).y + at(ivec2(3, uN.y / 2)).y + at(ivec2(3, 3 * uN.y / 4)).y) / 3.0;
+  float cp = ((c.y - pinf) / 3.0) / (0.5 * U * U);
+  if (texelFetch(uMask, p, 0).r > 0.5) { w = 0.0; }
+  o = vec4(length(c.zw) / U, cp, w, 0.0);
+}`;
+
+// Display: flow / smoke / pressure / swirl.
 export const DISPLAY = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uC, uMask, uDye, uShape;
+uniform sampler2D uF, uDye, uShape, uTrail;
 uniform ivec2 uN;
-uniform float uU;
-uniform int uMode;       // 0 smoke, 1 speed, 2 swirl, 3 pressure
-uniform vec3 uBg, uInk, uBody, uRim, uWarm, uCool;
-uniform float uDark;
+uniform ivec2 uDyeN;
+uniform float uTrails;   // 1 when tracer trails are composited
+uniform float uGain;     // trail strength (lighter on paper than on black)
+uniform float uLive;     // 0..1, how much wind there is (fades the field maps in)
+uniform int uMode;       // 0 flow, 1 smoke, 2 pressure, 3 swirl
+uniform vec3 uBg, uInk, uBody, uWarm, uCool, uDeep;
 in vec2 vUv;
 out vec4 outColor;
-
-
-vec4 bilinC(vec2 xy) {
-  vec2 g = xy - 0.5;
-  ivec2 i0 = ivec2(floor(g));
-  vec2 t = fract(g);
-  ivec2 hi = uN - 1;
-  vec4 a = texelFetch(uC, clamp(i0, ivec2(0), hi), 0);
-  vec4 b = texelFetch(uC, clamp(i0 + ivec2(1,0), ivec2(0), hi), 0);
-  vec4 c = texelFetch(uC, clamp(i0 + ivec2(0,1), ivec2(0), hi), 0);
-  vec4 d = texelFetch(uC, clamp(i0 + ivec2(1,1), ivec2(0), hi), 0);
-  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
-}
+${CUBIC}
 
 vec3 diverge(float s) {  // -1..1 -> cool..bg..warm
   s = clamp(s, -1.0, 1.0);
-  vec3 col = s < 0.0 ? mix(uBg, uCool, -s) : mix(uBg, uWarm, s);
-  return col;
+  return s < 0.0 ? mix(uBg, uCool, smoothstep(0.0, 1.0, -s)) : mix(uBg, uWarm, smoothstep(0.0, 1.0, s));
+}
+
+// Thin anti-aliased contour lines of a scalar field, every 'step'.
+float contour(float v, float step) {
+  float f = v / step;
+  float w = max(fwidth(f), 1e-4);
+  float d = abs(fract(f + 0.5) - 0.5);
+  return 1.0 - smoothstep(0.5 * w, 1.5 * w, d);
 }
 
 void main() {
   vec2 xy = vUv * vec2(uN);
-  vec4 c = bilinC(xy);
   vec3 col;
-  if (uMode == 0) {
-    float d = texture(uDye, vUv).r;
-    d = smoothstep(0.02, 0.9, d);
-    col = mix(uBg, uInk, d * 0.92);
-  } else if (uMode == 1) {
-    float s = length(c.zw) / max(uU, 1e-4);
-    float t = clamp(s / 2.0, 0.0, 1.0);          // freestream sits mid-scale
-    col = mix(uBg, uCool, smoothstep(0.0, 0.55, t));
-    col = mix(col, uInk, smoothstep(0.55, 1.0, t));
-  } else if (uMode == 2) {
-    // Vorticity from bilinear samples one cell apart: smooth at any zoom.
-    float w = (bilinC(xy + vec2(1.0, 0.0)).w - bilinC(xy - vec2(1.0, 0.0)).w)
-            - (bilinC(xy + vec2(0.0, 1.0)).z - bilinC(xy - vec2(0.0, 1.0)).z);
-    w *= 0.5 / max(uU, 1e-4);
-    float s = sign(w) * pow(min(abs(w) * 6.0, 1.0), 0.75);
-    col = diverge(s);
+  if (uMode == 1) {
+    float d = cubic(uDye, vUv * vec2(uDyeN), uDyeN).r;
+    d = smoothstep(0.04, 0.85, d);
+    col = mix(uBg, uInk, d * 0.94);
   } else {
-    float pr = (c.y - 1.0) / 3.0;                  // p' = c_s^2 (rho - 1)
-    float cp = pr / (0.5 * uU * uU);
-    col = diverge(clamp(cp, -1.5, 1.5) / 1.5);
+    vec4 f = cubic(uF, xy, uN);
+    if (uMode == 0) {
+      // Flow: a quiet speed map under the tracer trails.
+      float s = f.x;
+      col = mix(uBg, uDeep, smoothstep(0.0, 1.0, s) * 0.9 * uLive);
+      col = mix(col, uCool, smoothstep(1.05, 1.9, s) * 0.32);
+    } else if (uMode == 2) {
+      float cp = f.y * uLive;
+      col = diverge(clamp(cp, -1.5, 1.5) / 1.5);
+      col = mix(col, uInk, contour(clamp(cp, -3.0, 3.0), 0.2) * 0.2 * smoothstep(0.1, 0.35, abs(cp)));
+    } else {
+      float w = f.z * uLive;
+      float s = sign(w) * pow(min(abs(w) * 6.0, 1.0), 0.75);
+      col = diverge(s);
+    }
   }
-  // Faint dye ghost under the field views keeps the flow readable.
-  if (uMode != 0) {
-    float d = texture(uDye, vUv).r;
-    col = mix(col, uInk, smoothstep(0.1, 1.0, d) * 0.12);
+  if (uTrails > 0.5) {
+    vec4 t = texture(uTrail, vUv);
+    float a = 1.0 - exp(-t.a * uGain);
+    col = mix(col, t.rgb / max(t.a, 1e-4), a);
   }
-  // Anti-aliased body from the shape's coverage image (bilinear), not the blocky mask.
-  float m = smoothstep(0.3, 0.7, texture(uShape, vUv).r);
+  // Anti-aliased body from the cubic-sampled coverage image, edge width set
+  // in screen pixels so it stays crisp however large the tunnel is drawn.
+  float cv = cubic(uShape, xy, uN).r;
+  float fw = max(fwidth(cv), 1e-4);
+  float m = clamp((cv - 0.5) / fw + 0.5, 0.0, 1.0);
   col = mix(col, uBody, m);
-  col = mix(col, uRim, 2.4 * m * (1.0 - m));       // thin rim where the body meets the air
   outColor = vec4(col, 1.0);
 }`;
